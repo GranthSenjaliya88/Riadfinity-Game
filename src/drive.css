@@ -1,0 +1,36 @@
+@import '@fontsource/barlow-condensed/latin-800-italic.css';
+#app .overlay{background:linear-gradient(90deg,#040810fa,#081323dc 43%,#09162835);padding:5% 7%}
+#app a{color:white;text-decoration:none}
+#app .brand,#app .card h1{font:italic 800 25px 'Barlow Condensed';letter-spacing:.01em}
+#app .card h1{text-transform:uppercase;font-size:clamp(54px,7vw,99px);line-height:.9;margin:18px 0}
+#app .card h1 i,#app .eyebrow,#view kbd,#app .time-controls output{color:#409fff}
+#app input,#load progress{accent-color:#168aff}
+#app .primary,#restart{padding:16px 24px;border-radius:7px;color:white;background:#107ff6;font-weight:800;border:0;cursor:pointer;margin-top:18px}
+#restart{background:#243349;margin-right:12px}
+#start:disabled{opacity:.55;cursor:wait}
+#app .links{display:flex;gap:22px;margin-top:19px;font-weight:600;font-size:13px}
+#app .links a:hover{color:#429fff}
+#load{margin-top:14px;font-size:12px}
+#full{margin-left:auto;background:#14202dc9;border:1px solid #ffffff55;border-radius:24px;padding:7px 13px;color:white;font-size:21px;cursor:pointer}
+#app #view{margin-left:10px}
+#app .time-controls [hidden]{display:none}
+#app .touch button{width:66px;height:66px;font-weight:bold;font-size:28px;background:#112238d6;border-color:#a1bcda96}
+#app [data-key=gas]{background:#137fe4dd}
+#app .touch button:active{background:#008cff}
+#app .hud strong{font-variant-numeric:tabular-nums}
+#app #speed{color:#66bdff;font-size:29px}
+
+#app:has(.overlay:not(.hidden)) :is(.hud,header,.hint,.day-clock,#conditions,.touch){visibility:hidden}
+@media(max-width:600px){#app .brand{font-size:18px}#app .touch button{width:58px;height:58px}#app .links{gap:13px}#app .card h1{font-size:54px}#app .instructions{display:none}#app .hud{top:72px}#app .day-clock{top:132px}#app #conditions{top:158px}}
+@media(max-height:520px){#app .overlay{padding:14px 5%}#app .card h1{font-size:38px;margin:5px 0}#app .instructions{display:none}#app .time-controls,#app .links{margin-top:7px}#app #survival{bottom:6px}}
+@media(pointer:coarse),(max-width:750px){#app .touch{display:flex}#app .hint{display:none}}
+
+#game:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#02091488,transparent 22%),radial-gradient(ellipse 390px 184px at 9% 100px,#050a14af,transparent)}
+#app .hud small,#app .hud em{color:#ecf5ff}
+#app .hud,#app .day-clock{text-shadow:0 1px 5px #000}
+#app #speed{color:#88ccff}
+#app .touch button{user-select:none;-webkit-touch-callout:none}
+#app:has(.overlay:not(.hidden)) #game:after{display:none}
+#app:fullscreen #full{color:#60bdff}
+@media(max-width:380px){#app .links{gap:9px;font-size:12px}#app .primary,#restart{padding:14px}#app .touch{gap:5px}}
+@media(max-height:510px) and (pointer:coarse){#app #survival{bottom:6px;max-width:41%;font-size:10px;gap:5px}#app #hazard{bottom:55px}#app .condition{display:none}}

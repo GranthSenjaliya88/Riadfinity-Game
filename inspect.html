@@ -1,0 +1,108 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadfinity vehicle inspection</title>
+<style>
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#242d36;color:white;font:14px system-ui}
+canvas{display:block}main{position:relative;flex:1;min-height:0}footer,header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;background:#121920db}
+button,select{padding:8px;background:#253446;border:1px solid #536575;border-radius:6px;color:white;cursor:pointer}
+label{display:flex;align-items:center;gap:6px}
+b{position:absolute;top:10px;left:12px;pointer-events:none;font:600 12px system-ui;letter-spacing:.12em;text-shadow:0 1px 4px black}
+b+b{left:calc(50% + 12px)}
+@media(max-aspect-ratio:1/1){b+b{top:calc(50% + 10px);left:12px}}
+@media(max-height:500px){footer span{display:none}footer,header{padding:3px}}
+</style>
+<header>
+<label>Lighting <select id="mode"><option value="both">Compare</option><option value="day">Daylight</option><option value="night">Night</option></select></label>
+<label>Body paint <input type="color" id="paint" value="#344153"></label>
+<button id="reset">Original paint</button><button id="save">Use in game</button>
+<label><input id="brake" type="checkbox">Brake lights</label>
+</header>
+<main><b>DAYLIGHT</b><b>NIGHT</b></main>
+<footer><button>Front</button><button>Rear</button><button>Left</button><button>Right</button><button>Top</button><button>Orbit</button>
+<span>Drag to orbit · A/D steer · W/S roll forward/back · Space brake</span></footer>
+<script type="module">
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createPlayerVehicle } from './src/vehicle.js';
+const r=new T.WebGLRenderer({antialias:true});
+import { lighting } from './src/lighting.js';
+const panel=document.querySelector('main'), mode=document.querySelector('#mode');
+const labels=panel.querySelectorAll('b');
+panel.append(r.domElement);
+const s=new T.Scene(), c=new T.OrthographicCamera(-3,3,2,-2,.01,60);
+s.background=new T.Color(0x88959f);
+const setLighting=lighting(s,r);
+const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.MeshStandardMaterial({color:0x525d66}));
+floor.rotation.x=-Math.PI/2;floor.position.y=.04;s.add(floor);
+const vehicle=createPlayerVehicle(new T.Group(),r);
+s.add(vehicle.root);
+const controls=new OrbitControls(c,r.domElement);
+controls.target.set(0,.59,0);
+const angles=[[0,0,-8],[0,0,8],[-8,0,0],[8,0,0],[0,8,.0001],[5,3,6]];
+let view=5, panes=[];
+function resize(){
+ const width=panel.clientWidth,height=panel.clientHeight;
+ if(!width || !height) return;
+ r.setSize(width,height);
+ const both=mode.value==='both',stack=matchMedia('(max-aspect-ratio:1/1)').matches;
+ const w=both&&!stack?Math.floor(width/2):width,h=both&&stack?Math.floor(height/2):height;
+ panes=both?[[0,height-h,w,h,false],[width-w,0,w,h,true]]:[[0,0,w,h,mode.value==='night']];
+ labels[0].textContent=mode.value==='night'?'NIGHT':'DAYLIGHT';
+ labels[1].hidden=!both;
+ const aspect=w/h, half=Math.max(view===4?2.7:view===5?1.8:1.4,(view<2?1.4:2.95)/aspect);
+ Object.assign(c,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});
+ c.updateProjectionMatrix();
+}
+function show(i){
+ view=i;
+ controls.target.set(0,.59,0);
+ c.zoom=1;
+ resize();c.position.set(...angles[i]).add(controls.target);controls.update();
+}
+document.querySelectorAll('footer button').forEach((b,i)=>b.onclick=()=>show(i));
+mode.onchange=resize;
+new ResizeObserver(resize).observe(panel);
+show(5);
+const keys=new Set();
+window.onkeydown=e=>{
+ if(e.code==='Space') e.preventDefault();
+ keys.add(e.code);
+};
+window.onkeyup=e=>keys.delete(e.code);
+window.onblur=()=>keys.clear();
+const rig=await vehicle.ready;
+if(!rig) throw Error('Vehicle failed to load');
+const color=document.querySelector('#paint'),save=document.querySelector('#save');
+const brake=document.querySelector('#brake');
+let selected='';
+try {selected=localStorage.getItem('roadfinity-paint')||''} catch {}
+if(selected)color.value=selected;
+function preview(value){
+ selected=value;
+ rig.setPaint(value);
+ save.textContent='Use in game';
+}
+color.oninput=()=>preview(color.value);
+document.querySelector('#reset').onclick=()=>preview('');
+save.onclick=()=>{
+ try {
+  localStorage.setItem('roadfinity-paint',selected);
+  save.textContent='Saved · reload game';
+ } catch {save.textContent='Storage unavailable'}
+};
+r.setScissorTest(true);
+let last=performance.now();
+r.setAnimationLoop(now=>{
+ const braking=keys.has('Space') || brake.checked;
+ const speed=braking?0:4*(keys.has('KeyW')-keys.has('KeyS'));
+ vehicle.update(speed,keys.has('KeyD')-keys.has('KeyA'),Math.min(.05,(now-last)/1000),braking);
+ last=now;
+ for(const [x,y,w,h,night] of panes){
+   setLighting(night);
+   rig.setNight(night);
+   r.setViewport(x,y,w,h);
+   r.setScissor(x,y,w,h);
+   r.render(s,c);
+ }
+});
+</script>

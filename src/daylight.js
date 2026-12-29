@@ -1,0 +1,157 @@
+import * as T from 'three';
+const {smoothstep}=T.MathUtils;
+export const DAY_SECONDS=720;
+export function advance(hour,seconds){
+  return (hour+seconds*24/DAY_SECONDS)%24;
+}
+export function daylight(hour){
+  const angle=(hour-6)*Math.PI/12;
+  const elevation=Math.sin(angle);
+  const night=1-smoothstep(elevation,-.24,.12);
+  const warmth=smoothstep(elevation,-.22,.05)*(1-smoothstep(elevation,.09,.54));
+  const phase=hour<5?'Night':hour<6?'Dawn':hour<7?'Sunrise':hour<12?'Morning':
+    hour<16?'Afternoon':hour<18?'Golden hour':hour<19?'Sunset':'Night';
+  return {angle,elevation,night,warmth,phase};
+}
+export function formatTime(hour){
+  const minutes=Math.floor(hour*60+1e-7)%1440;
+  return [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+
+export function timeControls(mode){
+  const row=document.createElement('div');
+  row.className='time-controls';
+  row.innerHTML=`<label><input type="checkbox" id="relax"> Relax Mode</label>
+    <div hidden id="manual"><label>Time <input type="range" min="0" max="1435" step="5" value="480" id="hour"><output>08:00</output></label>
+    <label><input type="checkbox" id="hold"> Hold time</label></div>
+    <button hidden id="leave" type="button">End drive</button>`;
+  document.querySelector('.weather-options').after(row);
+  const readout=document.createElement('div');
+  readout.className='day-clock';
+  document.querySelector('#game').after(readout);
+  const [relax,slider,hold]=row.querySelectorAll('input');
+  const output=row.querySelector('output'),manual=row.querySelector('#manual'),leave=row.querySelector('button');
+  let hour=8, text='';
+  relax.onchange=()=>{manual.hidden=!relax.checked};
+  slider.oninput=()=>{
+    hour=Number(slider.value)/60;
+    output.textContent=formatTime(hour);
+  };
+  relax.checked=mode==='relax';
+  relax.parentElement.hidden=true;
+  manual.hidden=!relax.checked;
+  function begin(){
+    hour=relax.checked?Number(slider.value)/60:mode==='night'?22:8;
+    relax.disabled=true;
+    leave.hidden=!relax.checked;
+    readout.hidden=false;
+  }
+  function end(){
+    relax.disabled=false;
+    leave.hidden=true;
+    readout.hidden=true;
+  }
+  function tick(seconds){
+    if(mode==='night')hour=22;
+    else if(!relax.checked||!hold.checked)hour=advance(hour,seconds);
+    const display=formatTime(hour)+'  ·  '+daylight(hour).phase;
+    if(display!==text){
+      readout.textContent=text=display;
+      if(relax.checked){
+        slider.value=String(Math.floor(hour*12)*5);
+        output.textContent=formatTime(hour);
+      }
+    }
+    return hour;
+  }
+  return {begin,end,tick,leave,get relaxed(){return relax.checked}};
+}
+
+const twilight=new T.Color(0xff9243), sunset=new T.Color(0xffad68);
+const dusk=new T.Color(0x605488), midnight=new T.Color(0x050d22), horizon=new T.Color(0x243657);
+export function illuminate(hour,sky,fog){
+  const d=daylight(hour);
+  const {angle,elevation,night,warmth}=d;
+  sky.sunDir.value.set(-.54*Math.cos(angle),elevation,-.86+.43*elevation).normalize();
+  sky.moonDir.value.set(.52*Math.cos(angle),-elevation,-.94).normalize();
+  sky.night.value=night;
+  sky.warmth.value=warmth;
+  sky.topColor.value.lerp(dusk,warmth*.76).lerp(midnight,night);
+  fog.color.lerp(sunset,warmth).lerp(horizon,night);
+  return d;
+}
+
+export function updateLights(lights,sky,d,tunnel,renderer){
+  const {sun,ambient,moon}=lights;
+  const {night,warmth,elevation}=d;
+  sun.position.copy(sky.sunDir.value).multiplyScalar(70);
+  moon.position.copy(sky.moonDir.value).multiplyScalar(70);
+  sun.color.set(0xfff1df).lerp(twilight,warmth);
+  sun.intensity=2.25*smoothstep(elevation,-.015,.21)*(1-.86*tunnel);
+  sun.shadow.autoUpdate=elevation>.02;
+  sun.shadow.intensity=.8*smoothstep(elevation,.02,.28);
+  moon.intensity=.58*night*(1-.8*tunnel);
+  ambient.color.set(0xd8ebff).lerp(sunset,warmth*.54).lerp(horizon,night*.67);
+  ambient.groundColor.set(0x887969).lerp(midnight,night*.66);
+  ambient.intensity=(1.52-.46*night)*(1-.36*tunnel);
+  renderer.toneMappingExposure=1.08+.21*night-.08*warmth;
+}
+
+export function createLamps(scene,player,vehicle,traffic){
+  const c=document.createElement('canvas');c.width=c.height=64;
+  const ctx=c.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,32,32,32);
+  for(const [r,a] of [[0,1],[.09,.62],[.3,.2],[1,0]])gradient.addColorStop(r,'rgba(255,255,255,'+a+')');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+  const map=new T.CanvasTexture(c);
+  const halo=color=>new T.SpriteMaterial({map,color,depthWrite:false,blending:T.AdditiveBlending,transparent:true,fog:false});
+  const amber=halo(0xffdfa3),red=halo(0xff351b);
+  const lamps=Array.from({length:20},()=>{
+    const sprite=new T.Sprite(amber);scene.add(sprite);return sprite;
+  });
+  const pools=Array.from({length:3},()=>{
+    const light=new T.PointLight(0xffdfad,0,21,1.6);scene.add(light);return light;
+  });
+  const cars=traffic.slice(),paint=new Set();
+  for(const car of cars)for(const x of [-.33,.33]){
+    const s=new T.Sprite(red);s.position.set(x*car.userData.width,car.userData.lightY,car.userData.length/2+.09);s.scale.setScalar(1.32);car.add(s);
+  }
+  vehicle.ready.then(()=>player.traverse(o=>{
+    if(o.material?.envMap)paint.add(o.material);
+  }));
+  return (world,w)=>{
+    const {night,tunnel,sky}=world.environment;
+    const on=Math.min(1,night*1.6+tunnel+.72*w.mist+.38*w.rain);
+    const mist=w.mist+w.rain*.36;
+    amber.opacity=(.58+.4*mist)*on;
+    red.opacity=(.44+.36*mist)*on;
+    for(const car of cars){
+      car.userData.lamp.emissiveIntensity=on*3;
+      car.userData.tail.emissiveIntensity=car.userData.braking?4:.07+on*2.4;
+    }
+    for(const m of paint){
+      m.envMapIntensity=(.85-.64*night)*(1-.42*w.cloud)*(1-.54*tunnel);
+      m.envMapRotation.y=sky.sunDir.value.x*1.5;
+      if(m.name==='headlight'||m.name==='Park light')m.emissiveIntensity=.14+on*3.4;
+      if(m.name==='brake park light'&&m.emissiveIntensity<4)m.emissiveIntensity=.12+on*2.3;
+    }
+    let n=0,p=0;
+    for(const chunk of world.chunks){
+      if(!chunk.group.visible)continue;
+      for(const bulb of chunk.bulbs){
+        const s=lamps[n++];
+        s.position.copy(bulb).add(chunk.group.position);
+        const z=Math.abs(s.position.z);
+        s.visible=on>.001&&z<scene.fog.far;
+        s.scale.setScalar((2.7+mist*5)*(1-smoothstep(z,scene.fog.far*.42,scene.fog.far)));
+        if(z<30&&p<pools.length){
+          const light=pools[p++];
+          light.position.copy(s.position);
+          light.intensity=on*58*(1-smoothstep(z,16,30));
+        }
+      }
+    }
+    while(n<lamps.length)lamps[n++].visible=false;
+    while(p<pools.length)pools[p++].intensity=0;
+    world.environment.materials.street.color.setScalar(.18+on*3.6);
+  };
+}
