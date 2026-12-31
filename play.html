@@ -1,8 +1,56 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#101b24"><title>Roadfinity</title></head><body><div id="app"><div id="game"></div><header><a href="/" class="brand">ROADFINITY</a><button id="full" aria-label="Fullscreen" title="Fullscreen">⛶</button><button id="view" title="Switch camera (C)" aria-label="Switch camera" aria-keyshortcuts="C">
+<html lang="en" style="background:#040911;color:#f7fbff;color-scheme:dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="color-scheme" content="dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#040911">
+  <style>body{margin:0;background:#040911}#overlay[data-screen=ready]{background:#040911}</style>
+  <link rel="icon" href="/icon.svg">
+  <title>Roadfinity</title>
+  <link rel="stylesheet" href="/src/drive.css">
+  <link rel="stylesheet" href="/src/survival.css">
+  <link rel="stylesheet" href="/src/weather.css">
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/menu.css">
+</head>
+<body><div id="app"><main id="game" aria-label="Highway driving view"></main><header><a href="/" class="brand">ROADFINITY</a><button id="full" aria-label="Fullscreen" title="Fullscreen">⛶</button><button id="view" title="Switch camera (C)" aria-label="Switch camera" aria-keyshortcuts="C">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6.5h4L9 4h6l2 2.5h4a1 1 0 0 1 1 1V19H2V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="12.5" r="3.6"/></svg>
-<span>Chase</span><kbd>C</kbd></button><button id="pause" class="small" aria-label="Pause game">Ⅱ</button></header><div class="hud"><div><small>DISTANCE</small><strong id="distance">0.00 <em>km</em></strong></div><div><small>SPEED</small><strong id="speed">0 <em>km/h</em></strong></div><div><small>BEST</small><strong id="best">0.00 <em>km</em></strong></div></div><div class="hint">← → / A D &nbsp; STEER <span>•</span> ↑ ↓ / W S &nbsp; ACCELERATE / BRAKE</div><div class="touch"><button data-key="left" aria-label="Steer left">←</button><button data-key="right" aria-label="Steer right">→</button><div class="touch-spacer"></div><button data-key="brake" aria-label="Brake">−</button><button data-key="gas" aria-label="Accelerate">+</button></div><div class="overlay" id="overlay"><div class="card"><p class="eyebrow">INFINITE DRIVE</p><h1 id="title">The road<br><i>never ends.</i></h1><p id="message">Find your rhythm, dodge the traffic, and see how far you can go.</p><div class="camera-options">
-<label>Camera height <input type="range" id="height" min="-1" max="1" step=".05" value="0"></label>
-<label><input type="checkbox" id="shake"> Camera shake</label>
-</div><div id="load"><progress max="100" value="5"></progress> <span>Loading vehicle…</span></div><button hidden id="restart">Restart</button><button disabled id="start" class="primary">START DRIVING <span>→</span></button><div class="links"><a href="/">Home</a><a href="/#modes">Game modes</a><a href="/#garage">Garage</a><a href="/#settings">Settings</a></div><p class="instructions">STEER WITH ARROWS OR A / D &nbsp; · &nbsp; W / S TO ACCELERATE OR BRAKE</p></div></div></div><script type="module" src="/src/main.js"></script></body></html>
-
+<span>Chase</span><kbd>C</kbd></button><button id="pause" class="small" aria-label="Pause game">Ⅱ</button></header><div class="hud"><div><small>DISTANCE</small><strong id="distance">0.00 <em>km</em></strong></div><div><small>SPEED</small><strong id="speed">0 <em>km/h</em></strong> <b id="gear">D3</b><span hidden id="beam">LIGHTS</span></div><div><small>BEST</small><strong id="best">0.00 <em>km</em></strong></div></div><div class="hint">← → / A D &nbsp; STEER <span>•</span> ↑ ↓ / W S &nbsp; ACCELERATE / BRAKE</div><div class="touch"><button data-key="left" aria-label="Steer left">←</button><button data-key="right" aria-label="Steer right">→</button><div class="touch-spacer"></div><button data-key="handbrake" aria-label="Handbrake">P</button><button data-key="brake" aria-label="Brake">−</button><button data-key="gas" aria-label="Accelerate">+</button></div>
+<section class="overlay" id="overlay" data-screen="ready" aria-labelledby="title">
+  <nav class="drive-nav" aria-label="Roadfinity">
+    <a class="drive-logo" href="/" aria-label="Roadfinity home">
+      <svg viewBox="0 0 55 36" aria-hidden="true"><path fill="#2595ff" d="M0 34 14 3h31l-4 8H20L10 34zm15 0 9-19h28l-4 8H30l-5 11z"/><path fill="white" d="m31 34 4-8h9l-4 8z"/></svg>ROADFINITY
+    </a>
+    <div class="drive-links"><a href="/" aria-label="Home"><svg class="glyph home" aria-hidden="true"><use href="/menu-icons.svg#home"/></svg><span>Home</span></a>
+<a href="/modes/" aria-label="Game modes"><svg class="glyph modes" aria-hidden="true"><use href="/menu-icons.svg#modes"/></svg><span>Game modes</span></a>
+<a href="/garage/" aria-label="Garage"><svg class="glyph garage" aria-hidden="true"><use href="/menu-icons.svg#garage"/></svg><span>Garage</span></a>
+<a href="/settings/" aria-label="Settings"><svg class="glyph settings" aria-hidden="true"><use href="/menu-icons.svg#settings"/></svg><span>Settings</span></a></div>
+  </nav>
+  <div class="card">
+    <p class="eyebrow"><svg class="glyph infinite" aria-hidden="true"><use href="/menu-icons.svg#infinite"/></svg><span>Infinite Drive</span></p>
+    <h1 id="title">The road<br><i>never ends.</i></h1>
+    <p id="message">Dodge traffic, earn coins and beat your best distance.</p>
+    <div class="mode-tools"></div>
+    <div class="drive-actions">
+      <button disabled id="start" class="primary"><svg class="glyph play" aria-hidden="true"><use href="/menu-icons.svg#play"/></svg><b>START DRIVING</b><svg class="glyph right" aria-hidden="true"><use href="/menu-icons.svg#right"/></svg></button>
+      <button hidden id="restart"><svg class="glyph restart" aria-hidden="true"><use href="/menu-icons.svg#restart"/></svg> Restart</button>
+    </div>
+    <div id="load" role="status"><progress aria-label="Loading game" max="100" value="5"></progress><span>Loading vehicle…</span></div>
+  </div>
+  <div class="drive-bottom">
+    <div class="drive-dock" role="group" aria-label="Quick settings">
+      <details class="mixer">
+        <summary><svg class="glyph audio" aria-hidden="true"><use href="/menu-icons.svg#audio"/></svg><span>Audio settings<small id="master-value"></small></span><svg class="glyph up" aria-hidden="true"><use href="/menu-icons.svg#up"/></svg></summary>
+        <div class="mix-panel"></div>
+      </details>
+      <label class="height-setting"><svg class="glyph camera" aria-hidden="true"><use href="/menu-icons.svg#camera"/></svg><span>Camera height<input type="range" id="height" min="-1" max="1" step=".05" value="0"></span></label>
+      <label class="shake-setting"><svg class="glyph shake" aria-hidden="true"><use href="/menu-icons.svg#shake"/></svg><span>Camera shake<small aria-hidden="true"></small></span><input type="checkbox" id="shake"></label>
+      <label class="graphics-setting"><svg class="glyph graphics" aria-hidden="true"><use href="/menu-icons.svg#graphics"/></svg><span>Graphics quality<small aria-hidden="true" id="graphics-value"></small></span><select id="graphics-quality"></select><svg class="glyph down" aria-hidden="true"><use href="/menu-icons.svg#down"/></svg></label>
+    </div>
+    <span role="status" id="graphics-status"></span>
+    <div class="key-guide" aria-label="Keyboard controls">
+      <span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>W</kbd>Accelerate</span><span><kbd>S</kbd>Brake / reverse</span><span><kbd>Space</kbd>Handbrake</span><span><kbd>H</kbd>Horn</span><span><kbd>L</kbd>Lights</span><span><kbd>C</kbd>Camera</span><span><kbd>Esc</kbd>Pause</span>
+    </div>
+  </div>
+</section></div><script type="module" src="/src/main.js"></script></body></html>

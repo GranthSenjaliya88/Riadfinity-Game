@@ -34,3 +34,47 @@
 #app:fullscreen #full{color:#60bdff}
 @media(max-width:380px){#app .links{gap:9px;font-size:12px}#app .primary,#restart{padding:14px}#app .touch{gap:5px}}
 @media(max-height:510px) and (pointer:coarse){#app #survival{bottom:6px;max-width:41%;font-size:10px;gap:5px}#app #hazard{bottom:55px}#app .condition{display:none}}
+#app .card{margin-block:auto}
+.mixer{margin:12px 0;font-size:13px;max-width:365px}
+.mixer summary{cursor:pointer;color:#88ccff;font-weight:700;padding:5px 0}
+.mixer label{display:grid;grid-template-columns:8em 1fr 3em;align-items:center;gap:8px;padding:3px 0}
+.mixer output{text-align:right;font-variant-numeric:tabular-nums}
+.mixer input{min-width:0;max-width:100%;cursor:pointer}
+.mixer small{display:block;margin:6px 0;color:#cedaea}
+#gear,#beam{font:700 12px system-ui;color:#fff;vertical-align:3px}
+#gear{background:#102336a8;border:1px solid #ffffff75;border-radius:4px;padding:2px 5px}
+#beam{margin-left:7px;font-size:10px;color:#95fcde}
+#telemetry{position:absolute;top:135px;right:4%;font:12px/1.52 Consolas,monospace;color:#d9f3ff;background:#081625ce;border-left:2px solid #48a9ff;padding:12px;pointer-events:none}
+#telemetry:not([hidden]){display:flex;gap:9px;align-items:center}
+#telemetry pre{font:inherit;margin:0}
+#audio-debug{position:absolute;right:3%;bottom:13%;max-width:94%;padding:10px 12px;margin:0;pointer-events:none;white-space:pre-wrap;color:#def4ff;background:#081625e6;border-left:2px solid #48a9ff;font:clamp(10px,1.1vw,13px)/1.52 Consolas,monospace}
+#app:has(.overlay:not(.hidden)) #audio-debug{display:none}
+@media(pointer:coarse),(max-width:750px){#audio-debug{bottom:98px}}
+@media(max-width:900px){#telemetry svg{display:none}}
+#app:has(.overlay:not(.hidden)) :is(#telemetry,#collision-debug){display:none}
+#impact-review:not([hidden]){display:grid;place-items:center;position:absolute;inset:0;z-index:90;background:#030912b8;overflow:auto;color:#ecf5ff;font:15px system-ui;pointer-events:auto}
+.review-card{background:#0b1726;border:1px solid #39516c;border-radius:16px;width:min(94%,1020px);padding:20px;box-sizing:border-box}
+.review-heading,.review-actions{display:flex;align-items:center;gap:10px}
+.review-heading{justify-content:space-between;margin-bottom:16px;color:#96b6d6}
+.review-heading strong{font-size:22px;color:white}
+.review-body{display:grid;grid-template-columns:1fr 222px;gap:16px}
+.review-body canvas{position:static;width:100%;height:auto;align-self:center;border-radius:8px}
+.review-data{display:flex;flex-direction:column;justify-content:space-evenly;font:14px Consolas,monospace}
+.review-data span{margin-top:10px;color:#a4b5c8;font:13px system-ui}
+.review-data b{font-weight:500}
+.review-data small{color:#64ecd2}
+.review-card input{width:100%;margin:16px 0;cursor:ew-resize;touch-action:none}
+.review-actions button{border:0;background:#203650;border-radius:6px;color:white;font:600 14px system-ui;padding:10px 14px;cursor:pointer}
+.review-actions button:last-child{background:#126ed0;margin-left:auto}
+@media(max-width:750px),(max-height:530px){
+  .review-card{padding:10px}
+  .review-body{grid-template-columns:1fr;gap:6px}
+  .review-body canvas{max-height:42vh;object-fit:contain}
+  .review-data{display:grid;grid-template-columns:auto auto;gap:3px 10px;font-size:12px}
+  .review-data small{grid-column:span 2}
+  .review-data span{margin:0;font-size:12px}
+  .review-actions button{padding:8px;font-size:12px}
+}
+#app [data-key=handbrake]{font:700 18px system-ui;color:#ffc191}
+@media(max-width:1000px){#app .key-guide{gap:12px;flex-wrap:wrap}}
+@media(max-width:600px){#app .touch{gap:6px}#app .touch button{width:min(15vw,56px);height:min(15vw,56px)}#telemetry{top:178px;font-size:10px}#app .hud{gap:14px}#beam{display:none}}

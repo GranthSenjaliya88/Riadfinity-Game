@@ -1,8 +1,9 @@
+import {disposeScene} from './dispose.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createPlayerVehicle} from './vehicle.js';
 
-export function showroom(host,ready){
+export function showroom(host,ready,model){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
   renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -13,7 +14,7 @@ export function showroom(host,ready){
   const sun=new T.DirectionalLight(0xeef6ff,3);
   sun.position.set(4,8,-4);
   const rim=new T.DirectionalLight(0x489aff,4);rim.position.set(-4,2,3);
-  const car=createPlayerVehicle(new T.Group(),renderer);
+  const car=createPlayerVehicle(new T.Group(),renderer,undefined,model);
   scene.add(car.root,sun,rim,new T.HemisphereLight(0xffffff,0x799ace,1.5));
   const floor=new T.Mesh(new T.CylinderGeometry(3.55,3.6,.09,96),new T.MeshStandardMaterial({color:0x262e38}));
   const edge=new T.Mesh(new T.TorusGeometry(3.35,.014,8,96),new T.MeshBasicMaterial({color:0x379bff}));
@@ -31,10 +32,10 @@ export function showroom(host,ready){
   });
   resize.observe(host);
   orbit.addEventListener('change',render);
-  car.ready.then(rig=>{if(alive){ready(!!rig);render()}});
+  car.ready.then(rig=>{if(alive){ready(!!rig);render()}else disposeScene(car.root)});
   return {reset,dispose(){
     alive=false;resize.disconnect();orbit.dispose();
-    scene.traverse(o=>{o.geometry?.dispose();const m=o.material;if(m){for(const v of Object.values(m))if(v?.isTexture)v.dispose();m.dispose()}});
+    disposeScene(scene);
     renderer.dispose();renderer.domElement.remove();
   }};
 }

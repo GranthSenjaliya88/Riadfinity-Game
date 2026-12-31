@@ -1,0 +1,106 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="/icon.svg"><title>Roadfinity audio checks</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<pre>Testing Web Audio...</pre>
+<script type="module">
+import {createScore} from '../src/music.js';
+import {createMixer,createDrive} from '../src/ambience.js';
+import {conditions,createClimate} from '../src/climate.js';
+import {route} from '../src/route.js';
+import {defaults,modes} from '../src/progress.js';
+import {profiles} from '../src/vehicle-profiles.js';
+import {vehicleChecks} from './engine-render.js';
+const log=document.querySelector('pre');
+async function render(mode,index,settings){
+  const ctx=new OfflineAudioContext(2,24000*4,24000);
+  const mix=createMixer(ctx,settings);
+  const drive=createDrive(ctx,mix);
+  const zone=route(mode==='daily'?20261229:73).zone(300);
+  const climate=createClimate(9);
+  if(mode==='storm')climate.override(7);
+  climate.update(8,zone);
+  climate.override(index);
+  const w=climate.update(8,zone);
+  const traffic=mode==='relax'?[]:[{userData:{ahead:8,speed:46,lane:3}}];
+  drive.start();
+  await drive.start(); // Restart while the first decode is still pending.
+  mix.gate.gain.value=1;
+  const score=settings.music?createScore(ctx,mix.buses.music):null;
+  score?.update(0);
+  const steps=[];
+  for(let i=0;i<30;i++){
+    steps.push(ctx.suspend(.1*i+.01).then(()=>{
+      if(traffic.length)traffic[0].userData.ahead-=1;
+      const speed=i<18?i*10:180-(i-18)*12;
+      score?.update(speed);
+      drive.update({horn:i===5,camera:i<12?'Chase':'Cockpit',
+        motion:{profile:profiles.bugatti,speed,lane:0,throttle:i<18?1:0,braking:i>=18,boost:i<18?.82:0,
+          rpm:820+(i%6)*970,gear:1+Math.floor(i/6),shift:i%6===0?.08:0,slip:i>=19?.18:.02},
+        w:{...w,strike:i===0&&w.storm>0,gust:.11},tunnel:i>13&&i<20?1:0,
+        zone,lane:0,traffic,result:{impact:traffic.length&&i===24?82:0},totalCoins:traffic.length&&i>12?1:0});
+      return ctx.resume();
+    }));
+  }
+  steps.push(ctx.suspend(3.1).then(()=>{mix.gate.gain.setTargetAtTime(0,ctx.currentTime,.014);return ctx.resume()}));
+  const buffer=await ctx.startRendering();
+  await Promise.all(steps);
+  let peak=0,tail=0;
+  for(let ch=0;ch<2;ch++){
+    const samples=buffer.getChannelData(ch);
+    for(let j=0;j<samples.length;j++){
+      peak=Math.max(peak,Math.abs(samples[j]));
+      if(j>87000)tail=Math.max(tail,Math.abs(samples[j]));
+    }
+  }
+  if(!(peak<.98&&tail<.0001))throw Error('peak '+peak+' tail '+tail);
+  return peak;
+}
+async function checkScore(){
+  // 32 bars at 92 BPM plus the start of the next cycle, then a restart.
+  const rate=24000,ctx=new OfflineAudioContext(2,rate*90,rate);
+  const mix=createMixer(ctx,{...defaults,volume:100,music:100});
+  mix.gate.gain.value=1;
+  const score=createScore(ctx,mix.buses.music);
+  score.update(0);
+  const events=[];
+  for(let i=1;i<360;i++){
+    events.push(ctx.suspend(i/4).then(()=>{
+      if(i===348)score.reset();
+      if(i===356)mix.set('music',0);
+      score.update(i<140?20:160);
+      return ctx.resume();
+    }));
+  }
+  const buffer=await ctx.startRendering();
+  await Promise.all(events);
+  for(let ch=0;ch<2;ch++){
+    const data=buffer.getChannelData(ch);
+    for(let s=0;s<89;s++){
+      let power=0;
+      for(let i=s*rate;i<(s+1)*rate;i++)power+=data[i]*data[i];
+      if(!(power/rate>1e-6 && power/rate<.2))throw Error('Score level at second '+s);
+    }
+    if(data.subarray(89.8*rate).some(x=>Math.abs(x)>.0001))throw Error('Music mute');
+  }
+  log.textContent+='\nPASS full score, loop, restart and mute';
+}
+try{
+  await vehicleChecks();
+  log.textContent+='\nPASS distinct recorded spectra, load, switch, redline, shutdown and stereo passes';
+  await checkScore();
+  let count=0,max=0;
+  for(const mode in modes){
+    for(const index of conditions.keys()){
+      const peak=await render(mode,index,{...defaults,music:65});
+      if(peak<.001)throw Error('Silent '+mode+' '+index);
+      count++;max=Math.max(max,peak);
+    }
+    log.textContent+='\n'+modes[mode]+' passed all presets';
+  }
+  const mute={...defaults,engine:0,weather:0,gameplay:0};
+  if(await render('storm',7,mute)!==0)throw Error('Muted output');
+  for(const bus of ['engine','weather','gameplay','music']){
+    if(await render('storm',7,{...mute,[bus]:100})<.001)throw Error(bus);
+  }
+  log.textContent+='\nPASS '+count+' combinations, pause and bus checks. Peak '+max.toFixed(3);
+}catch(e){log.textContent+='\nFAIL '+e.stack}
+</script>

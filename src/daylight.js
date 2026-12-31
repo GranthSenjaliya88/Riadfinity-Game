@@ -25,7 +25,7 @@ export function timeControls(mode){
     <div hidden id="manual"><label>Time <input type="range" min="0" max="1435" step="5" value="480" id="hour"><output>08:00</output></label>
     <label><input type="checkbox" id="hold"> Hold time</label></div>
     <button hidden id="leave" type="button">End drive</button>`;
-  document.querySelector('.weather-options').after(row);
+  document.querySelector('.mode-tools').prepend(row);
   const readout=document.createElement('div');
   readout.className='day-clock';
   document.querySelector('#game').after(readout);
@@ -87,13 +87,13 @@ export function updateLights(lights,sky,d,tunnel,renderer){
   sun.position.copy(sky.sunDir.value).multiplyScalar(70);
   moon.position.copy(sky.moonDir.value).multiplyScalar(70);
   sun.color.set(0xfff1df).lerp(twilight,warmth);
-  sun.intensity=2.25*smoothstep(elevation,-.015,.21)*(1-.86*tunnel);
-  sun.shadow.autoUpdate=elevation>.02;
+  sun.intensity=3.35*smoothstep(elevation,-.015,.21)*(1-.86*tunnel);
+  sun.shadow.autoUpdate=elevation>.02||!sun.shadow.map;
   sun.shadow.intensity=.8*smoothstep(elevation,.02,.28);
   moon.intensity=.58*night*(1-.8*tunnel);
-  ambient.color.set(0xd8ebff).lerp(sunset,warmth*.54).lerp(horizon,night*.67);
-  ambient.groundColor.set(0x887969).lerp(midnight,night*.66);
-  ambient.intensity=(1.52-.46*night)*(1-.36*tunnel);
+  ambient.color.set(0xc5e3ff).lerp(sunset,warmth*.54).lerp(horizon,night*.67);
+  ambient.groundColor.set(0xa59076).lerp(midnight,night*.66);
+  ambient.intensity=(1.19-.39*night)*(1-.36*tunnel);
   renderer.toneMappingExposure=1.08+.21*night-.08*warmth;
 }
 
@@ -112,8 +112,19 @@ export function createLamps(scene,player,vehicle,traffic){
     const light=new T.PointLight(0xffdfad,0,21,1.6);scene.add(light);return light;
   });
   const cars=traffic.slice(),paint=new Set();
-  for(const car of cars)for(const x of [-.33,.33]){
-    const s=new T.Sprite(red);s.position.set(x*car.userData.width,car.userData.lightY,car.userData.length/2+.09);s.scale.setScalar(1.32);car.add(s);
+  const indicator=halo(0xff9109);
+  indicator.color.multiplyScalar(3.2);
+  for(const car of cars)for(const x of [-1,1]){
+    const s=new T.Sprite(red);s.position.set(x*[.65,.708,.735,.822,.718,1.06,.831,.8,.53][car.userData.type],car.userData.lightY,car.userData.length/2+.014);s.scale.setScalar(.84);car.add(s);
+    const flash=new T.Sprite(indicator);
+    flash.position.copy(s.position);
+    flash.position.x+=x*.075;
+    flash.scale.set(.66,.39,1);
+    flash.visible=false;
+    car.add(flash);
+    const d=car.userData;
+    d.tailWidth=Math.abs(s.position.x);
+    (d.indicators??=[]).push({flash,x});
   }
   vehicle.ready.then(()=>player.traverse(o=>{
     if(o.material?.envMap)paint.add(o.material);
@@ -124,15 +135,22 @@ export function createLamps(scene,player,vehicle,traffic){
     const mist=w.mist+w.rain*.36;
     amber.opacity=(.58+.4*mist)*on;
     red.opacity=(.44+.36*mist)*on;
+    world.environment.materials.tower.envMapIntensity=.57-.49*night;
     for(const car of cars){
+      const d=car.userData;
+      if(d.lastSignal!==d.signal){d.lastSignal=d.signal;d.signalStart=w.clock;}
+      for(const {flash,x} of d.indicators)
+        flash.visible=x===d.signal&&car.position.z>-100&&(w.clock-d.signalStart)%.73<.37;
+      for(const finish of car.userData.finishes)finish.envMapIntensity=.76-.62*night;
       car.userData.lamp.emissiveIntensity=on*3;
       car.userData.tail.emissiveIntensity=car.userData.braking?4:.07+on*2.4;
     }
+    const playerOn=player.userData.headlights===undefined?on:Number(player.userData.headlights);
     for(const m of paint){
-      m.envMapIntensity=(.85-.64*night)*(1-.42*w.cloud)*(1-.54*tunnel);
+      m.envMapIntensity=(.79-.62*night)*(1-.42*w.cloud)*(1-.54*tunnel);
       m.envMapRotation.y=sky.sunDir.value.x*1.5;
-      if(m.name==='headlight'||m.name==='Park light')m.emissiveIntensity=.14+on*3.4;
-      if(m.name==='brake park light'&&m.emissiveIntensity<4)m.emissiveIntensity=.12+on*2.3;
+      if(m.name==='headlight'||m.name==='Park light')m.emissiveIntensity=.14+playerOn*3.4;
+      if(m.name==='brake park light'&&m.emissiveIntensity<4)m.emissiveIntensity=.12+playerOn*3.6;
     }
     let n=0,p=0;
     for(const chunk of world.chunks){
@@ -152,6 +170,7 @@ export function createLamps(scene,player,vehicle,traffic){
     }
     while(n<lamps.length)lamps[n++].visible=false;
     while(p<pools.length)pools[p++].intensity=0;
+    world.environment.materials.glow.color.setScalar(.74+on*1.8);
     world.environment.materials.street.color.setScalar(.18+on*3.6);
   };
 }

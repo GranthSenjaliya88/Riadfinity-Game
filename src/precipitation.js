@@ -3,13 +3,14 @@ import {random} from './route.js';
 
 const capacity={rain:5400,snow:3300,dust:1300,mist:210};
 const density=[.25,.58,1];
-export function createParticles(scene,player,traffic){
+export function createParticles(scene,player,traffic,tier=2){
   const rng=random(84964);
   const layers=[];
   for(const [kind,count] of Object.entries(capacity)){
     const isRain=kind==='rain',vertices=isRain?2:1;
-    const positions=new Float32Array(count*3*vertices);
-    for(let i=0;i<count;i++){
+    const limit=Math.floor(count*density[Math.min(tier,2)]);
+    const positions=new Float32Array(limit*3*vertices);
+    for(let i=0;i<limit;i++){
       const offset=i*3*vertices;
       positions.set([rng(),rng(),rng()],offset);
       if(isRain)positions.set(positions.subarray(offset,offset+3),offset+3);
@@ -37,10 +38,12 @@ export function createParticles(scene,player,traffic){
           #ifdef RAIN
             p.y=mod(p.y*17.-clock*20.,17.);
             float tip=float(gl_VertexID%2);
-            p.y+=tip*.43;
+            float splash=1.-smoothstep(.0,.38,p.y);
+            p.y+=tip*mix(.37,.12,splash);
+            p.x+=tip*splash*(position.x-.5)*.42;
             p.x+=drift*(.6-p.y*.046);
             p.z-=tip*.14;
-            alpha=.32*power*(1.-tip*.8);
+            alpha=(.27+.37*splash)*power*(1.-tip*.68);
           #elif defined(SNOW)
             p.y=mod(p.y*13.-clock*(1.2+.74*position.x),13.);
             p.x+=drift*(2.-.19*p.y)+sin(clock*1.4+position.z*62.);
@@ -55,7 +58,7 @@ export function createParticles(scene,player,traffic){
             alpha=power*.075;
           #endif
           // Keep the passenger compartment and the lens clear.
-          alpha*=smoothstep(1.8,3.1,length(p.xz))*smoothstep(.05,.42,p.y);
+          alpha*=smoothstep(1.8,3.1,length(p.xz))*smoothstep(.0,.135,p.y);
           vec4 mv=modelViewMatrix*vec4(p,1.);
           alpha*=smoothstep(1.5,4.,-mv.z)*(1.-smoothstep(36.,69.,-mv.z));
           #ifdef MIST
@@ -83,11 +86,11 @@ export function createParticles(scene,player,traffic){
     });
     const obj=isRain?new T.LineSegments(g,mat):new T.Points(g,mat);
     obj.frustumCulled=false;obj.renderOrder=5;
-    player.add(obj);layers.push({kind,obj,uniforms,count,vertices});
+    obj.visible=false;player.add(obj);layers.push({kind,obj,uniforms,count,vertices});
   }
 
   const sprayGeo=new T.BufferGeometry(),cars=[player,...traffic],perCar=72;
-  const coords=new T.BufferAttribute(new Float32Array(cars.length*perCar*3),3);
+  const coords=new T.BufferAttribute(new Float32Array(cars.length*Math.floor(perCar*density[Math.min(tier,2)])*3),3);
   coords.setUsage(T.DynamicDrawUsage);sprayGeo.setAttribute('position',coords);
   const spray=new T.Points(sprayGeo,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{strength:{value:0}},
@@ -103,7 +106,7 @@ export function createParticles(scene,player,traffic){
         gl_FragColor=vec4(.78,.85,.91,strength*(1.-smoothstep(.02,.5,length(gl_PointCoord-.5))));
       }`
   }));
-  spray.frustumCulled=false;scene.add(spray);
+  spray.visible=false;spray.frustumCulled=false;scene.add(spray);
   const p=new T.Vector3();
   const boltPoints=new Float32Array(33*3);
   const boltGeometry=new T.BufferGeometry();
@@ -138,8 +141,9 @@ export function createParticles(scene,player,traffic){
           coords.setXYZ(index++,p.x,p.y,p.z);
         }
       }
-      sprayGeo.setDrawRange(0,index);coords.needsUpdate=true;
-      spray.material.uniforms.strength.value=.102*w.wet*speed/150;
+      sprayGeo.setDrawRange(0,index);
+      if(index){coords.clearUpdateRanges();coords.addUpdateRange(0,index*3);coords.needsUpdate=true;}
+      spray.material.uniforms.strength.value=.044*w.wet*speed/150;
     }
     if(w.strike){
       let x=(rng()-.5)*92;
@@ -152,5 +156,12 @@ export function createParticles(scene,player,traffic){
     bolt.visible=w.flash>.15&&open>.5;
     bolt.material.opacity=w.flash*.92;
   }
-  return {update};
+  function dispose(){
+    for(const obj of [...layers.map(layer=>layer.obj),spray,bolt]){
+      obj.removeFromParent();
+      obj.geometry.dispose();
+      obj.material.dispose();
+    }
+  }
+  return {update,dispose};
 }

@@ -1,2 +1,11 @@
 node_modules/
 dist/
+
+.env*
+!.env.example
+
+# Private vehicle sources and local keys
+/public/models/cars/bugatti.glb
+/bugatti.glb
+*.key
+/.roadfinity/

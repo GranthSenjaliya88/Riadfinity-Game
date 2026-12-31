@@ -1,29 +1,25 @@
+import {DIVIDE} from './pavement.js';
+import {shapeOf,sweep,tangent,NEAR} from './collider.js';
+import {record,respond} from './contact.js';
+import {createMotorists} from './motorists.js';
+import {clamp,spec} from './dynamics.js';
 import {random,smoothstep,lerp} from './route.js';
 
 export const models=[
-  ['Compact',1.72,3.7,1.49,72],['Sedan',1.83,4.65,1.45,84],
-  ['SUV',1.94,4.85,1.82,69],['Van',2,5.5,2.36,62],
-  ['Truck',2.38,8.5,3.45,51],['Bus',2.44,10.6,3.18,56]
+  ['Compact',1.72,3.7,1.49],['Sedan',1.83,4.65,1.45],
+  ['SUV',1.94,4.85,1.82],['Van',2,5.5,2.36],
+  ['Truck',2.38,8.5,3.45],['Bus',2.44,10.6,3.18],
+  ['Pickup',1.95,5.3,1.82],['Taxi',1.75,4.7,1.73],['Muscle car',1.93,4.9,1.31]
 ];
+// Shared mesh pool. Empty entries wait for a safe spawn beyond the horizon.
+export const fleetTypes=Array.from({length:40},(_,i)=>[0,6,1,7,2,8,3,0,4,1,5,2,1,8,0,2,3,4,4,1][i%20]);
+export const fallbackTypes=[0,1,2,3,4,5,2,1,1];
 export const hazards=[
   ['Fallen rocks',2.9,3],['Roadworks',3,2],['Flooding',3.15,9],
   ['Breakdown',1.83,4.65],['Fallen tree',3.16,1.35]
 ];
 
-// Slab test in road coordinates. Sweep relative motion along both axes
-// so a glancing contact between frames also counts.
-export function intersects(x0,z0,x1,z1,w,l){
-  let enter=0,exit=1;
-  for(const [a,b,r] of [[x0,x1,w],[z0,z1,l]]){
-    if(a===b){if(Math.abs(a)>r)return false;continue;}
-    const t=(-r-a)/(b-a),u=(r-a)/(b-a);
-    enter=Math.max(enter,Math.min(t,u));
-    exit=Math.min(exit,Math.max(t,u));
-  }
-  return enter<=exit;
-}
-
-export function createRun(seed,cars){
+export function createRun(seed,cars,road,obstacles){
   const rng=random(seed^0x847245),events=random(seed^0xab3932);
   const stats={health:100,score:0,coins:0,max:65,passes:0,near:0,bonus:0};
   let side=events()<.5?-1:1;
@@ -40,96 +36,157 @@ export function createRun(seed,cars){
     next=event(previous.at+lerp(1040,785,difficulty(previous.at))+events()*165);
   }
   function difficulty(s){return smoothstep(s,0,12000);}
-  // All cars converge to a single channel through a hazard. Between
-  // events both outer lanes are free for at least 215 m at max difficulty.
-  function path(s,d){
-    const e=previous&&s-previous.at<next.at-s?previous:next;
-    const r=Math.abs(e.at-s);
-    const outside=-e.safe;
-    const cruise=d.preferOuter?outside:0;
-    return lerp(e.flow,cruise,smoothstep(r,105,193))*(1-smoothstep(r,204,285));
-  }
-  function spawn(d,ahead,s){
-    d.ahead=ahead;
-    d.cruise=models[d.type][4]*(.85+.29*rng())-difficulty(s)*7;
-    d.speed=d.cruise;
-    d.preferOuter=rng()<.62;
-    d.lane=path(s+ahead,d);
-    d.passed=false;d.clearance=Infinity;d.braking=false;
-  }
-  let offset=95;
-  for(const d of cars){
-    spawn(d,offset,0);
-    offset+=106+rng()*24;
-  }
-  function step(dt,s,speed,oldLane,lane,bounds,severity){
-    const delta=speed*dt/3.6;
+  const drivers=createMotorists(cars.filter(d=>!d.oncoming),rng);
+  const returning=cars.filter(d=>d.oncoming);
+  const hidden={safe:Infinity,at:Infinity,ahead:Infinity,lane:Infinity,length:0,hit:true};
+  const reverseRoad=road&&{pitch:s=>-road.pitch(-s),curvature:s=>-road.curvature(-s)};
+  const reverseCars=returning.map(d=>({type:d.type,width:d.width,length:d.length,axles:d.axles,view:d}));
+  const opposing=createMotorists(reverseCars,random(seed^0x51ef),true);
+  opposing.init(hidden);
+  drivers.init(next);
+  let highWater=0;
+  function step(dt,s,speed,oldLane,lane,bounds,severity,motion={}){
+    const delta=motion.travel??speed*dt/3.6;
     if(s-next.at>34)advanceEvent();
-    let feedback=null,impact=0;
+    let feedback=null,impact=0,kick=0,spin=0,mergeBusy=false;
     stats.max=Math.max(stats.max,speed);
     function hit(relative,object){
-      const damage=object===2?16:Math.min(100,Math.round(10+Math.pow(Math.max(relative,0)/105,1.65)*90));
+      const damage=object===2?16:Math.min(100,Math.round(7+Math.pow(Math.max(relative,0)/105,1.65)*93));
       impact=Math.max(impact,damage);
       stats.health=Math.max(0,stats.health-damage);
       feedback='Impact  −'+damage+' HP';
     }
+    if(motion.wall>0)hit(motion.wall*5,-1);
     next.ahead=next.at-s;
-    if(!next.hit&&intersects(oldLane-next.lane,next.ahead+delta,lane-next.lane,next.ahead,
-      bounds.halfWidth+next.width/2,bounds.halfLength+next.length/2)){
-      next.hit=true;hit(speed,next.type);
+    const separated=motion.onRamp;
+    const merging=motion.ramp?.side===-1&&motion.ramp.dist>=82&&(separated||lane< -5.4);
+    const roadSpeed=(motion.roadSpeed??speed/3.6)*3.6;
+    const lateral=motion.lateral??0;
+    const active=drivers.update(dt,s,delta,roadSpeed,lane,bounds,severity,next,road,motion.roadGrip,separated,merging,lateral);
+    if(returning.length){
+      const reverse=opposing.update(dt,-s,-delta,-roadSpeed,-DIVIDE-lane,bounds,severity,hidden,reverseRoad,
+        motion.roadGrip,separated,false,-lateral);
+      for(const d of returning)d.active=false;
+      for(const car of reverse){
+        const d=car.view;
+        Object.assign(d,{active:true,ahead:-car.ahead,prevAhead:-car.prevAhead,
+          lane:-DIVIDE-car.lane,prevLane:-DIVIDE-car.prevLane,to:-DIVIDE-car.to,
+          speed:car.speed,mass:car.mass,braking:car.braking,contacts:car.contacts,body:car.body,
+          yaw:car.yaw+Math.PI,prevYaw:car.prevYaw+Math.PI,lateral:-car.lateral,signal:car.signal,
+          crashed:car.crashed,driver:car});
+        active.push(d);
+      }
     }
-    cars.sort((a,b)=>b.ahead-a.ahead);
-    let front=null;
-    const gap=lerp(89,77,difficulty(s));
-    for(const d of cars){
-      const z=d.ahead,x=d.lane;
-      const distance=front?front.ahead+delta-z:Infinity;
-      const free=d.cruise*(1-.28*severity);
-      // The same spacing applies in adjacent lanes, allowing a safe merge.
-      let target=front?Math.min(free,front.speed+Math.max(0,distance-gap)*1.3):free;
-      // Yield when the player brakes after passing or merges in front.
-      const rearGap=-z-bounds.halfLength-d.length/2;
-      const yielding=rearGap>=0&&rearGap<18&&Math.abs(x-lane)<3.4;
-      if(yielding)target=Math.min(target,Math.max(0,speed+(rearGap-9)*2));
-      const v=d.speed+Math.max(-26*dt,Math.min(8*dt,target-d.speed));
-      d.speed=Math.min(v,front?Math.max(0,(distance-gap)*3.6/dt):Infinity);
-      if(yielding)d.speed=Math.min(d.speed,speed+Math.max(0,rearGap-1)*3.6/dt);
-      d.braking=d.speed<free-2;
-      d.ahead+=d.speed*dt/3.6-delta;
-      d.lane=path(s+d.ahead,d);
-      const w=bounds.halfWidth+d.width/2,l=bounds.halfLength+d.length/2;
-      if(intersects(oldLane-x,z,lane-d.lane,d.ahead,w,l)){
-        hit(Math.abs(speed-d.speed),-1);
-        d.ahead=-100;
+    const mass=motion.profile?.mass??spec.mass;
+    const a={mass,inertia:motion.profile?.inertia??spec.inertia,x:lateral,z:roadSpeed/3.6,yaw:motion.yawRate??0};
+    const frame=tangent(road,s);
+    const p0=frame.at(s-delta,motion.previousLane??oldLane,motion.previousYaw??motion.yaw??0);
+    const p1=frame.at(s,lane,motion.yaw??0);
+    const player=shapeOf(bounds);
+    const range=motion.debugColliders?16:NEAR;
+    function test(d){
+      if(separated)return null;
+      // Broad phase only. Include both endpoints, also for fast reverse travel.
+      const radius=player.radius+shapeOf(d).radius+range;
+      if(Math.min(d.prevAhead,d.ahead)>radius||Math.max(d.prevAhead,d.ahead)<-radius)return null;
+      const q0=frame.at(s-delta+d.prevAhead,d.prevLane,d.prevYaw);
+      const q1=frame.at(s+d.ahead,d.lane,d.yaw);
+      if(Math.min(q0.x-p0.x,q1.x-p1.x)>radius||Math.max(q0.x-p0.x,q1.x-p1.x)<-radius)return null;
+      const result=sweep(player,p0,p1,d.collider,q0,q1,range);
+      if(motion.debugColliders)motion.vehicleGap=Math.min(motion.vehicleGap??Infinity,result.gap);
+      return result;
+    }
+    if(!next.hit&&Math.abs(next.ahead)<player.radius+next.length+Math.abs(delta)+range){
+      next.prevAhead=next.ahead+delta;next.prevLane=next.lane;
+      next.collider=obstacles?.[next.type]?.collider??shapeOf(next);
+      let contact=test(next);
+      if(contact?.touch){
+        // A reset inside a stationary obstacle has no recorded entry face.
+        // Trace backwards along actual travel only after confirming overlap.
+        if(contact.time===0&&contact.depth>Math.abs(delta)&&delta!==0){
+          const start={...p0,z:p0.z-Math.sign(delta)*(player.radius+next.collider.radius)*2};
+          const face=sweep(player,start,p1,next.collider,contact.q,contact.q);
+          if(face.touch)contact=face;
+        }
+        next.hit=true;
+        const other={mass:[720,380,220,1550,640][next.type],inertia:1100,x:0,z:0,yaw:0};
+        const j=respond(a,other,contact,false,'obstacle');
+        j.slot=-1;
+        if(j.hard)hit(j.closing*3.6,next.type);
+        record(motion,j);
+      }
+    }
+    for(const d of active){
+      const target=d.driver??d,dir=d.oncoming?-1:1;
+      if(!d.oncoming&&merging&&(d.lane< -1.8||d.to===-3.6)){
+        const clearance=bounds.halfLength+d.length/2+2;
+        const closing=(speed-d.speed)/3.6;
+        if(d.ahead> -clearance+Math.min(0,closing)&&d.ahead<clearance+Math.max(0,closing))
+          mergeBusy=true;
+      }
+      const contact=test(d);
+      d.gap=contact?.gap??Infinity;
+      if(contact?.touch){
+        const b={mass:d.mass,inertia:d.mass*(d.length**2+d.width**2)/12,x:d.lateral??0,
+          z:dir*d.speed/3.6,yaw:target.yawVelocity??0};
+        const j=respond(a,b,contact,target.contact,'vehicle');
+        if(motion.debugColliders)j.slot=cars.indexOf(d);
+        record(motion,j);
+        if(j.hard)hit(j.closing*3.6,-1);
+        target.speed=Math.max(0,b.z*dir*3.6);
+        target.impactV=b.x*dir;
+        target.yawVelocity=b.yaw;
+        // Only correct actual overlap, along the SAT normal. Forward
+        // coordinates are relative to the player, so their difference takes
+        // the entire longitudinal correction without moving the world clock.
+        const {normal:n,depth}=contact;
+        const fraction=d.mass/(mass+d.mass);
+        const dx=n.x*depth/frame.c;
+        lane+=dx*fraction;
+        p1.x+=dx*fraction*frame.c;p1.z-=dx*fraction*frame.sn;
+        target.lane-=dir*dx*(1-fraction);
+        target.ahead-=dir*depth*(n.z*frame.c+n.x*frame.sn);
+        if(target.signal){
+          target.signal=0;
+          target.from=target.to=clamp(Math.round(target.lane/3.6)*3.6,-3.6,3.6);
+          target.wait=1;
+        }
+        if(d.oncoming){
+          d.lane=-DIVIDE-target.lane;d.ahead=-target.ahead;d.speed=target.speed;
+        }
+        target.crashed=target.passed=target.contact=true;
         continue;
       }
-      if(Math.abs(d.ahead)<=l)d.clearance=Math.min(d.clearance,Math.abs(lane-d.lane)-w);
-      if(!d.passed&&z>=-l&&d.ahead< -l){
+      if(target.contact){
+        target.contact=false;
+        record(motion,{kind:'vehicle',state:'exit'});
+      }
+      // Residual impact rotation is not a signalled lane change. This flag
+      // never gates damage, collision detection or a new contact.
+      if(target.crashed&&Math.abs(target.impactYaw)<.005&&Math.abs(target.impactV)<.02&&
+        Math.abs(target.yaw)<.01)target.crashed=false;
+      if(separated||d.oncoming||d.passed)continue;
+      d.clearance=Math.min(d.clearance,d.gap);
+      const length=player.radius+d.collider.radius;
+      if(d.prevAhead>=-length&&d.ahead< -length){
         d.passed=true;
-        const close=d.clearance<.55;
+        if(s<highWater-.01||speed<=0)continue;
+        const close=d.clearance>0&&d.clearance<NEAR;
         stats.passes++;
         if(close)stats.near++;
         stats.bonus+=close?175:50;
         stats.coins+=close?4:1;
-        feedback=close?'Near miss  +175':'Overtake  +50';
-      }
-      front=d;
-    }
-    let far=Math.max(0,...cars.map(d=>d.ahead));
-    for(const d of cars){
-      if(d.ahead< -24){
-        far=Math.max(150,far+gap+10+rng()*20);
-        spawn(d,far,s);
+        if(!impact)feedback=close?'Near miss  +175':'Overtake  +50';
       }
     }
-    // When the player stops, cars may leave the pool ahead. Re-enter
-    // beyond sight only after the entire near field has cleared.
-    if(cars.every(d=>d.ahead>600)){
-      let at=465;
-      for(const d of cars){spawn(d,at,s);at+=gap+16;}
-    }
-    stats.score=Math.floor(s)+stats.bonus;
-    return {feedback,impact,event:next,speed:impact?speed*Math.max(.18,.78-impact*.006):speed};
+    const c=Math.cos(motion.yaw??0),sn=-Math.sin(motion.yaw??0);
+    const dx=a.x-lateral,dz=a.z-roadSpeed/3.6;
+    speed+=(dz*c+dx*sn)*3.6;
+    kick=dx*c-dz*sn;
+    spin=a.yaw-(motion.yawRate??0);
+    highWater=Math.max(highWater,s);
+    stats.score=Math.floor(highWater)+stats.bonus;
+    return {feedback,impact,event:next,speed,lane,kick,spin,mergeBusy,count:active.length};
   }
   return {stats,step,get event(){return next}};
 }

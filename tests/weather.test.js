@@ -32,7 +32,11 @@ test('every weather preset reaches its target and preserves emergency control',(
     assert.ok(Math.abs(w.grip-conditions[i].grip)<1e-6);
     assert.equal(handling(w,150,0,[],0).steer,0);
     const car={userData:{ahead:50,lane:0,speed:35}};
-    assert.deepEqual(handling(w,150,0,[car],1),{steer:1,braking:1,throttle:1});
+    const closing=handling(w,150,0,[car],1);
+    assert.equal(closing.grip,w.grip);
+    assert.equal(closing.braking,w.brake);
+    assert.equal(closing.response,w.response);
+    assert.ok(closing.steer>.8);
     const open=handling(w,150,0,[],-1);
     assert.ok(open.steer<-.6&&open.braking>=.66);
   }

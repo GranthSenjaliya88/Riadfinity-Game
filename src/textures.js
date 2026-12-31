@@ -13,7 +13,7 @@ function texture(ctx,repeat=false){
   map.anisotropy=8;
   return map;
 }
-export function surfaces(){
+export function surfaces(tier=1){
   const rand=random(3918);
   function grains(w,h,base,noise){
     const c=canvas(w,h), pixels=c.createImageData(w,h);
@@ -24,8 +24,9 @@ export function surfaces(){
     c.putImageData(pixels,0,0);
     return c;
   }
-  const road=grains(896,2048,79,45);
-  road.scale(64,64); road.translate(7,0);
+  const scale=tier===0?32:64;
+  const road=grains(14*scale,32*scale,82,31);
+  road.scale(scale,scale); road.translate(7,0);
   for(const side of [-1,1]){
     road.fillStyle='#23293066'; road.fillRect(side*5.55,0,side*1.45,32);
     for(let i=0;i<64;i++){
@@ -40,68 +41,79 @@ export function surfaces(){
   }
   for(const lane of [-3.6,0,3.6])for(const side of [-1,1]){
     const x=lane+side*.89, band=road.createLinearGradient(x-.51,0,x+.51,0);
-    band.addColorStop(0,'#12162100'); band.addColorStop(.5,'#1216214a');band.addColorStop(1,'#12162100');
+    band.addColorStop(0,'#12162100'); band.addColorStop(.5,'#12162128');band.addColorStop(1,'#12162100');
     road.fillStyle=band; road.fillRect(x-.51,0,1.02,32);
   }
   for(let i=0;i<17000;i++){
     road.fillStyle=rand()<.5?'#0c12191a':'#ffffff09';
     road.fillRect(rand()*14-7,rand()*32,.008+rand()*.045,rand()*.27);
   }
+  // Repair seams, fractured bitumen, flecks of exposed aggregate and shoulder gratings.
+  for(let i=0;i<37;i++){
+    let x=rand()*13-6.5,y=rand()*29;
+    road.beginPath();road.moveTo(x,y);
+    const bias=rand()-.5;
+    for(let n=0;n<19;n++){
+      x+=bias*.18+(rand()-.5)*.14;y+=rand()*.14;
+      road.lineTo(x,y);
+    }
+    road.strokeStyle=i%4?'#15151a78':'#201f2188';
+    road.lineWidth=i%4?.014:.047;road.stroke();
+  }
+  for(let i=0;i<34000;i++){
+    road.fillStyle=rand()<.57?'#0c111628':'#f3e9d328';
+    road.fillRect(rand()*14-7,rand()*32,.01+rand()*.024,.019);
+  }
+  for(const side of [-1,1]){
+    const x=side*6.18-.18,y=side>0?9:25;
+    road.fillStyle='#44464a';road.fillRect(x,y,.36,.78);
+    road.fillStyle='#17181b';
+    for(let i=0;i<12;i++)road.fillRect(x+.035,y+.04+i*.06,.29,.028);
+  }
   const dirt=grains(512,512,210,85);
   for(let i=0;i<16000;i++){
     dirt.fillStyle=rand()<.5?'#28232720':'#fffadc22';
     dirt.fillRect(rand()*512,rand()*512,rand()*6,rand()*4);
   }
-  const city=canvas(256,512);
-  city.fillStyle='#162136';city.fillRect(0,0,256,512);
-  for(let j=0;j<32;j++)for(let i=0;i<12;i++){
-    city.fillStyle=rand()<.29?(rand()<.55?'#ffc779':'#aff2ff'):'#303755';
-    city.fillRect(4+i*21,4+j*16,14,8);
-  }
-  return {asphalt:texture(road,true),ground:texture(dirt,true),windows:texture(city,true)};
+  return {asphalt:texture(road,true),ground:texture(dirt,true)};
 }
 
-// Four cutout sprites share a mipmapped sheet. Render branch clusters once.
+// Far tree silhouettes were rendered from the same meshes as the close LOD.
 export function atlas(){
-  const c=canvas(2048,1024), rand=random(9021);
-  for(let tile=0;tile<4;tile++){
-    c.save(); c.translate(tile*512,0);
-    c.beginPath();c.rect(4,4,504,1016);c.clip();
-    if(tile===0){
-      c.fillStyle='#756355'; c.fillRect(247,157,18,865);
-      for(let i=0;i<216;i++){
-        const f=1-i/216, y=35+f*815, side=i%2?1:-1;
-        const length=(.35+rand()*.65)*(30+205*f**.72);
-        const shade=137+rand()*98+(side<0?36:0);
-        for(let j=0;j<45;j++){
-          const t=j/45,x=256+side*t*length,b=y+length*(.46*t-.23*t*t)+rand()*15;
-          const v=shade+rand()*30;
-          c.fillStyle='rgb('+v+','+v+','+v+')';
-          c.beginPath();c.moveTo(x,b-7);c.lineTo(x+side*(3+rand()*22),b+rand()*42-22);
-          c.lineTo(x-side*12,b+15);c.fill();
-        }
-      }
-    }else if(tile===1){
-      c.fillStyle='#665342'; c.fillRect(244,430,24,594);
-      for(let i=0;i<5500;i++){
-        const a=rand()*6.28,r=Math.sqrt(rand())*(.86+.09*Math.sin(7*a)+.08*Math.cos(5*a)),x=256+201*r*Math.cos(a),y=393+328*r*Math.sin(a);
-        const v=232-y*.17-x*.09+rand()*68;
-        c.fillStyle='rgb('+v+','+v+','+v+')';
-        c.beginPath();c.arc(x,y,rand()*24+4,0,7);c.fill();
-      }
-    }else if(tile===2){
-      for(let i=0;i<170;i++){
-        const x=rand()*460+26,v=110+rand()*144;
-        c.fillStyle='rgb('+v+','+v+','+v+')';
-        c.beginPath();c.moveTo(x-6,1023);c.lineTo(x+rand()*165-83,rand()*750+140);c.lineTo(x+5,1023);c.fill();
-      }
-    }else{
-      c.fillStyle='#f5fcff';c.fillRect(8,280,496,464);
-      c.fillStyle='#12664e';c.fillRect(18,290,476,444);
-      c.fillStyle='white';c.textAlign='center';c.font='bold 88px Arial';c.fillText('ROUTE',256,408);
-      c.font='bold 210px Arial';c.fillText('↑  7',256,646);
-    }
-    c.restore();
+  const sheet=new T.TextureLoader().load('/scenery/distant.webp');
+  sheet.colorSpace=T.SRGBColorSpace;
+  sheet.anisotropy=4;
+  return sheet;
+}
+
+export function motorway(){
+  const c=canvas(1024,256);
+  c.fillStyle='#e6e8dc';c.fillRect(0,0,1024,256);
+  c.fillStyle='#126451';c.fillRect(7,7,1010,242);
+  c.fillStyle='#e6e8dc';c.textAlign='center';
+  c.font='bold 67px Arial';c.fillText('City Centre',512,93);
+  for(const x of [168,512,856]){
+    c.fillRect(x-9,130,18,87);
+    c.beginPath();c.moveTo(x-37,159);c.lineTo(x,118);c.lineTo(x+37,159);c.fill();
+  }
+  return texture(c);
+}
+export function exitBoard(){
+  const c=canvas(1536,324);
+  c.fillStyle='#ebeee6';c.fillRect(0,0,1536,324);
+  c.fillStyle='#08654d';c.fillRect(8,8,924,308);c.fillRect(941,8,587,308);
+  c.fillStyle='#124186';c.fillRect(52,55,178,96);
+  c.strokeStyle='white';c.lineWidth=5;c.strokeRect(52,55,178,96);
+  c.fillStyle='white';c.textAlign='center';
+  c.font='bold 61px Arial';c.fillText('M 8',141,126);
+  c.font='bold 83px Arial';c.fillText('North Ridge',568,129);
+  c.fillText('Flyover',1228,129);
+  c.fillStyle='#f6c343';c.fillRect(1003,182,304,93);
+  c.fillStyle='#171918';c.font='bold 57px Arial';c.fillText('EXIT  12',1155,250);
+  for(const x of [306,704,1392]){
+    c.save();c.translate(x,235);if(x>1000)c.rotate(.75);
+    c.fillStyle='white';c.fillRect(-10,-22,20,69);
+    c.beginPath();c.moveTo(-43,-9);c.lineTo(0,-55);c.lineTo(43,-9);c.fill();c.restore();
   }
   return texture(c);
 }

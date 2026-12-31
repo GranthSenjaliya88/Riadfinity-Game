@@ -1,7 +1,17 @@
-import {read,save,credit,tuning,modes} from './progress.js';
-import './drive.css';
-import {createTraffic,makeTraffic} from './traffic.js';
-import {resetHud,updateHud,finishHud} from './run-hud.js';
+import {disposeScene} from './dispose.js';
+import {createSimulation} from './simulation.js';
+import {selectedPhysics} from './vehicle-profiles.js';
+import {installControls} from './controls.js';
+import {telemetry} from './telemetry.js';
+import {collisionDebug} from './collision-debug.js';
+import {impactReview} from './impact-review.js';
+import {loadScenery} from './assets.js';
+import {graphicsPresets,resolveGraphics,performanceBudget} from './quality.js';
+import {createOptics} from './optics.js';
+import {installAudio} from './audio.js';
+import {read,save,credit,tuning,modes,modeCover} from './progress.js';
+import {createTraffic} from './traffic.js';
+import {resetHud,updateHud,finishHud,routeHud} from './run-hud.js';
 import {timeControls} from './daylight.js';
 import { createWeather } from './weather.js';
 import { createWorld } from './world.js';
@@ -9,7 +19,6 @@ import { seedNumber } from './route.js';
 import { createCameraRig } from './camera.js';
 import { lighting } from './lighting.js';
 import * as THREE from 'three';
-import './style.css';
 import { createPlayerVehicle } from './vehicle.js';
 
 const container = document.querySelector('#game');
@@ -23,7 +32,40 @@ const hudSpeed = document.querySelector('#speed');
 const hudBest = document.querySelector('#best');
 const params=new URLSearchParams(location.search);
 const mode=Object.hasOwn(modes,params.get('mode'))?params.get('mode'):'infinite';
-const options=read().settings;
+overlay.style.setProperty('--drive-cover','url("/'+modeCover(mode)+'")');
+const saveData=read(),options=saveData.settings;
+const graphics=document.querySelector('#graphics-quality');
+graphics.disabled=true;
+for(const preset of graphicsPresets)graphics.add(new Option(preset,preset));
+graphics.value=options.graphics;
+const graphicsValue=document.querySelector('#graphics-value');
+graphicsValue.textContent=graphics.value;
+resolveGraphics(options);
+const graphicsStatus=document.querySelector('#graphics-status');
+graphics.onchange=()=>{
+  const previous=options.tier;
+  graphicsValue.textContent=graphics.value;
+  options.graphics=graphics.value;
+  resolveGraphics(options);
+  // Reconfigure the renderer only. The live drive and its clocks stay paused.
+  if(previous!==options.tier){
+    world.setTier(options.tier);
+    survival.setTier?.(options.tier);
+    weather.setTier();
+    present.dispose?.();
+    present=createOptics(renderer,scene,camera,world,options);
+    if(!previous||!options.tier){
+      scene.traverse(obj=>{
+        if(obj.material)for(const mat of [obj.material].flat())mat.needsUpdate=true;
+      });
+    }
+  }
+  budget=performanceBudget(renderer,world,options);
+  idleDirty=true;
+  const profile=read();
+  profile.settings.graphics=graphics.value;
+  graphicsStatus.textContent=save(profile)?'':'Applied for this session only';
+};
 const tune=tuning(mode==='daily'?{speed:0,acceleration:0,handling:0,braking:0,durability:0}:read().levels);
 const restart=document.querySelector('#restart'),load=document.querySelector('#load');
 const full=document.querySelector('#full');
@@ -33,7 +75,9 @@ full.onclick=async()=>{
     else await document.documentElement.requestFullscreen();
   }catch{full.textContent='Unavailable'}
 };
-document.querySelector('.eyebrow').textContent=modes[mode].toUpperCase();
+document.querySelector('.eyebrow span').textContent=modes[mode];
+document.querySelector('.eyebrow use').setAttribute('href','/menu-icons.svg#'+mode);
+const actionText=start.querySelector('b');
 message.textContent={infinite:'Dodge traffic, earn coins and beat your best distance.',relax:'No traffic or damage. Set the time and explore.',night:'Navigate the night highway under headlights.',storm:'Survive heavy rain, lightning and reduced grip.',daily:'Today’s seeded route. Stock performance, same starting conditions.'}[mode];
 let best=read().best,banked=0,wallet=read().coins,lastSaved=0;
 function checkpoint(){
@@ -53,37 +97,86 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9cc5c1);
 scene.fog = new THREE.Fog(0x9cc5c1, 115, 451);
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 680);
-const renderer = new THREE.WebGLRenderer({ antialias: options.graphics!=='Low' });
-renderer.setPixelRatio(Math.min(devicePixelRatio,{Low:.8,Medium:1.25,High:1.75}[options.graphics]));
-renderer.setSize(innerWidth, innerHeight);
+let renderer;
+try{
+  renderer=new THREE.WebGLRenderer({antialias:false});
+}catch(error){
+  load.textContent='WebGL 2 is unavailable. Enable hardware acceleration or try another browser.';
+  throw error;
+}
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
-const world=createWorld(scene,lighting(scene,renderer));
-if(options.graphics==='Low')renderer.shadowMap.enabled=false;
+load.querySelector('span').textContent='Loading scenery…';
+try{
+  await loadScenery();
+}catch(error){
+  load.textContent='Scenery unavailable. Reload to retry.';
+  throw error;
+}
+load.querySelector('span').textContent=mode==='relax'?'Loading vehicle…':'Loading vehicle and traffic…';
+const world=createWorld(scene,lighting(scene,renderer),options.tier);
+let budget=performanceBudget(renderer,world,options);
 const challenge=mode==='daily'?new Date().toISOString().slice(0,10):new URLSearchParams(location.search).get('seed');
 function newSeed(){
   return seedNumber(challenge??String(crypto.getRandomValues(new Uint32Array(1))[0]));
 }
 let seed=newSeed(), firstRun=true;
 world.reset(seed);
-const vehicle = createPlayerVehicle(makeTraffic(2,0xb9ef9f),renderer,e=>{
+const vehicle = createPlayerVehicle(new THREE.Group(),renderer,e=>{
   if(e.total)load.querySelector('progress').value=Math.round(90*e.loaded/e.total);
-});
+},saveData.car,selectedPhysics(saveData));
 const player = vehicle.root;
 player.position.set(0,0,3);
 scene.add(player);
 start.disabled = true;
-vehicle.ready.then(()=>{start.disabled=false;load.hidden=true});
+
 world.place(player,0,0);
-const survival=createTraffic(scene,world,vehicle);
+const survival=createTraffic(scene,world,vehicle,renderer,options.tier,mode!=='relax');
 const {traffic}=survival;
+const review=impactReview({
+  armed:params.has('replay'),
+  available:()=>state==='playing'||state==='over'||state==='paused',
+  enter(){controls.clear();if(state==='playing')audio.pause()},
+  leave(){last=performance.now();if(state==='playing')audio.play()}
+});
+const colliderView=collisionDebug(scene,world,vehicle,survival,options,params.has('colliders'),review);
+let inspectionCamera;
 const viewButton=document.querySelector('#view');
 const heightInput=document.querySelector('#height');
 const shakeInput=document.querySelector('#shake');
-const settings={height:0,shake:false};
+const settings={height:0,shake:false,reducedMotion:options.reducedMotion};
 const weather=createWeather({scene,camera,renderer,world,player,traffic,vehicle,options,storm:mode==='storm'});
+let present=createOptics(renderer,scene,camera,world,options);
+// Compile the near and far vehicle materials with gameplay lighting before
+// the first overtake. Three traverses hidden detail levels during compile.
+Promise.all([vehicle.ready,survival.ready]).then(async()=>{
+  if(mode!=='relax'){
+    const fleet=new THREE.Group();
+    const seen=new Set();
+    for(const car of traffic)car.traverse(obj=>{
+      if(!obj.isMesh||seen.has(obj.material))return;
+      seen.add(obj.material);
+      const mesh=new THREE.Mesh(obj.geometry,obj.material);
+      mesh.receiveShadow=obj.receiveShadow;
+      fleet.add(mesh);
+    });
+    try{
+      await present.prepare?.(fleet);
+    }catch(error){console.warn('Deferred traffic shader compilation',error);}
+  }
+  if(!vehicle.root.userData.loaded){
+    load.textContent='Vehicle unavailable. Reload to retry.';
+    return;
+  }
+  graphics.disabled=false;start.disabled=false;load.hidden=true;idleDirty=true;
+}).catch(error=>{
+  load.textContent='Could not prepare the drive. Reload to retry.';
+  console.error(error);
+});
+const audio=installAudio(options,vehicle.physics,params.has('audioDebug'));
+audio.controls();
 const clock=timeControls(mode);
-clock.leave.onclick=()=>location.assign('/#modes');
+clock.leave.onclick=()=>location.assign('/modes/');
 restart.onclick=reset;
 const views=createCameraRig(camera,player,traffic,settings);
 views.reset(0);
@@ -91,20 +184,38 @@ function changeView(){
   if(state==='playing') views.next();
 }
 viewButton.addEventListener('click',changeView);
-window.addEventListener('keydown',event=>{
-  if(event.target.tagName!=='SELECT' && event.code==='KeyC' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) changeView();
-});
+const gear=document.querySelector('#gear'),beamIcon=document.querySelector('#beam');
+function changeLights(){
+  player.userData.headlights=!(player.userData.headlights??(world.environment.beams.intensity>20));
+  beamIcon.hidden=!player.userData.headlights;
+}
+const debug=telemetry(params.has('debug'),player);
 heightInput.oninput=()=>{settings.height=Number(heightInput.value)};
 shakeInput.onchange=()=>{settings.shake=shakeInput.checked};
+let idleDirty=true;
+renderer.domElement.addEventListener('webglcontextrestored',()=>{idleDirty=true});
 let state='ready', speed=0, distance=0, elapsed=0;
-window.addEventListener('pagehide',checkpoint);
-const keys = {left:false,right:false,gas:false,brake:false};
+let retired=false;
+window.addEventListener('pagehide',event=>{
+  checkpoint();
+  if(event.persisted)return;
+  retired=true;
+  weather.dispose();
+  present.dispose?.();
+  disposeScene(scene);
+  renderer.dispose();
+});
+const controls=installControls(()=>state==='playing'&&!review.active,togglePause,changeView,changeLights);
 function setBest(){hudBest.innerHTML=`${best.toFixed(2)} <em>km</em>`;}
+const simulation=createSimulation(world,vehicle,weather,survival,tune,options,review.history);
 function reset(){
+  controls.clear();
   if(state==='paused')checkpoint();
   restart.hidden=true;
   banked=0;lastSaved=0;wallet=read().coins;best=read().best;setBest();
   speed=65; distance=0; elapsed=0; player.position.x=0; vehicle.reset();
+  simulation.reset(speed);last=performance.now();
+  player.userData.headlights=undefined;beamIcon.hidden=true;
   renderer.domElement.style.opacity=1;
   if(!firstRun){
     seed=newSeed();
@@ -117,64 +228,84 @@ function reset(){
   survival.reset(seed,clock.relaxed);
   resetHud(clock.relaxed);
   if(survival.stats)survival.stats.health=tune.health;
-  views.reset(speed,['Chase','Cockpit','Hood','Low rear'].indexOf(options.camera));
+  views.reset(speed,['Chase','Cockpit','Hood','Low rear','Cinematic','Bumper'].indexOf(options.camera));
   weather.reset(seed);
+  audio.play(true);
   viewButton.querySelector("span").textContent=views.name;
-  Object.keys(keys).forEach(k=>keys[k]=false); state='playing'; overlay.classList.add('hidden'); pauseButton.textContent='Ⅱ';
+  state='playing'; overlay.classList.add('hidden'); pauseButton.textContent='Ⅱ';
 }
 function crash(){
   checkpoint();
-  weather.pause();
+  audio.pause(true);
   clock.end();
   message.textContent=finishHud(survival.stats,distance,distance>best);
-  state='over'; best=Math.max(best,distance); try{localStorage.setItem('roadfinity-best',String(best));}catch{} setBest();
-  title.innerHTML='Journey<br><i>complete.</i>'; start.innerHTML='DRIVE AGAIN <span>→</span>'; overlay.classList.remove('hidden');
+  state='over';graphicsStatus.textContent=''; best=Math.max(best,distance); try{localStorage.setItem('roadfinity-best',String(best));}catch{} setBest();
+  title.innerHTML='Journey<br><i>complete.</i>'; overlay.dataset.screen='over';actionText.textContent='DRIVE AGAIN'; overlay.classList.remove('hidden');overlay.scrollTop=0;
 }
 function togglePause(){if(state==='playing'){
-  weather.pause();
-  state='paused';checkpoint();restart.hidden=false;
-  views.finishTransition(speed);
+  controls.clear();
+  audio.pause();
+  state='paused';graphicsStatus.textContent='';checkpoint();restart.hidden=false;
+  views.finishTransition(Math.abs(speed));
   viewButton.querySelector('span').textContent=views.name;
   renderer.domElement.style.opacity=1;
-  title.innerHTML='Take a<br><i>breather.</i>';message.textContent='Your journey is paused.';start.innerHTML='RESUME DRIVING <span>→</span>';overlay.classList.remove('hidden');pauseButton.textContent='▶';}else if(state==='paused'){weather.play();state='playing';overlay.classList.add('hidden');pauseButton.textContent='Ⅱ';}}
+  title.innerHTML='Take a<br><i>breather.</i>';message.textContent='Your journey is paused.';overlay.dataset.screen='paused';actionText.textContent='RESUME DRIVING';overlay.classList.remove('hidden');overlay.scrollTop=0;pauseButton.textContent='▶';}else if(state==='paused'){last=performance.now();audio.play();state='playing';overlay.classList.add('hidden');pauseButton.textContent='Ⅱ';}}
 start.addEventListener('click',()=>state==='paused'?togglePause():reset()); pauseButton.addEventListener('click',togglePause);
-const keyMap={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'gas',w:'gas',ArrowDown:'brake',s:'brake'};
-window.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'&&e.key!=='Escape')return;if(e.target.type==='range' && e.key.startsWith('Arrow')) return;const k=keyMap[e.key]||keyMap[e.key.toLowerCase()];if(k){e.preventDefault();keys[k]=true;}if(e.key==='Escape'&&!e.repeat)togglePause();});
-window.addEventListener('keyup',e=>{const k=keyMap[e.key]||keyMap[e.key.toLowerCase()];if(k)keys[k]=false;});
-window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(state==='playing')togglePause();});
-document.querySelectorAll('[data-key]').forEach(button=>{const key=button.dataset.key;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);keys[key]=true;});for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,()=>keys[key]=false);});
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();budget.resize();idleDirty=true;});
 setBest(); let last=performance.now();
 function frame(now){
+  if(retired)return;
   const seconds=Math.max(0,(now-last)/1000);
-  const dt=Math.min(seconds,.05);last=now;
-  if(state==='playing'){
-    elapsed+=dt;
-    const input=Number(keys.right)-Number(keys.left);
-    const control=weather.step(dt,distance*1000,speed,input);
-    const acceleration=keys.gas?tune.gas*control.throttle:keys.brake?-tune.brake*control.braking:options.auto?(speed<75?12:-8):-8;
-    speed=THREE.MathUtils.clamp(speed+acceleration*dt,0,tune.top);
-    const move=speed/3.6*dt;distance+=move/1000;
-    const steer=control.steer;
-    vehicle.update(speed,steer,dt,keys.brake && !keys.gas);
-    player.position.x=THREE.MathUtils.clamp(player.position.x+steer*(3+speed/80)*dt*tune.turn*options.sensitivity/100,-4.35,4.35);
-    const lane=player.position.x;
-    world.update(distance*1000,clock.tick(seconds));
-    world.place(player,0,lane);
-    const result=survival.step(dt,distance*1000,speed,lane,weather.severity);
-    if(result){
-      speed=result.speed;
-      if(survival.stats.coins!==banked||elapsed-lastSaved>=2)checkpoint();
-      updateHud(result,survival.stats,dt,tune.health,wallet);
-      if(survival.stats.health<=0)crash();
-    }
-    const cover=views.update(dt,speed,steer);
-    renderer.domElement.style.opacity=state==='playing' ? 1-cover : 1;
-    weather.draw(distance*1000,speed);
-    const label=viewButton.querySelector('span');
-    if(label.textContent!==views.name) label.textContent=views.name;
-    hudDistance.innerHTML=`${distance.toFixed(2)} <em>km</em>`;hudSpeed.innerHTML=`${Math.round(speed)} <em>km/h</em>`;
+  const dt=Math.min(seconds,.1);last=now;
+  if(review.active){
+    review.update(dt);
+    requestAnimationFrame(frame);
+    return;
   }
-  renderer.render(scene,camera);requestAnimationFrame(frame);
+  if(state==='playing'){
+    budget.sample(seconds);
+    const keys=controls.read(),begin=performance.now();
+    const frameData=simulation.advance(dt,keys);
+    if(frameData){
+      const {motion,render,alpha,result,elapsed:advanced}=frameData;
+      debug(seconds,motion,result?.count??traffic.filter(c=>c.userData.active).length,performance.now()-begin);
+      elapsed+=advanced;
+      speed=motion.speed;
+      distance=Math.max(distance,motion.s/1000);
+      vehicle.update(render);
+      world.update(render.s,clock.tick(advanced),render.yaw);
+      world.place(player,0,render.lane,render);
+      routeHud(motion);
+      survival.draw(render.s,alpha);
+      const pace=3.6*Math.hypot(render.u,render.v);
+      audio.update({speed:pace,camera:views.name,horn:keys.horn,motion,w:weather.value,
+        tunnel:world.environment.tunnel,zone:world.route.zone(render.s),traffic,result,totalCoins:survival.stats?.coins??0});
+      if(result){
+        if(survival.stats.coins!==banked||elapsed-lastSaved>=2)checkpoint();
+        updateHud(result,survival.stats,dt,tune.health,wallet,motion.onRamp||motion.returning);
+        if(survival.stats.health<=0)crash();
+      }
+      const cover=views.update(dt,pace,render.steer,false,Math.max(result?.impact??0,motion.wall*6),render.body.heave,render);
+      renderer.domElement.style.opacity=state==='playing'?1-cover:1;
+      weather.draw(render.s,pace,dt);
+      inspectionCamera=colliderView(motion,render,alpha,camera);
+      const label=viewButton.querySelector('span');
+      if(label.textContent!==views.name)label.textContent=views.name;
+      const km=distance.toFixed(2)+' ',kmh=Math.round(pace)+' ';
+      if(hudDistance.firstChild.data!==km)hudDistance.firstChild.data=km;
+      if(hudSpeed.firstChild.data!==kmh)hudSpeed.firstChild.data=kmh;
+      const selected=motion.reverse?'R':'D'+motion.gear;
+      if(gear.textContent!==selected)gear.textContent=selected;
+    }
+  }
+  // A paused canvas retains its composited image until the next draw.
+  if(state==='playing'){
+    if(inspectionCamera)renderer.render(scene,inspectionCamera);
+    else present(weather.value,Math.abs(speed));
+    idleDirty=true;
+  }
+  else if(idleDirty&&!document.hidden){renderer.render(scene,camera);idleDirty=false;}
+  review.update(0);
+  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

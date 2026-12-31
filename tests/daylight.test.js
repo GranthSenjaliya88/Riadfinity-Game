@@ -20,7 +20,7 @@ test('twelve active minutes complete one cycle at different frame rates',()=>{
   assert.equal(formatTime(advance(23.5,15)),'00:00');
 });
 test('weather grip and range as fractions of dry visibility',()=>{
-  const expected=[[100,100],[100,90],[85,85],[65,60],[95,35],[50,65],[50,65],[60,45],[70,35]];
+  const expected=[[100,100],[100,90],[85,85],[65,60],[95,35],[50,65],[50,65],[60,45],[70,35],[100,73]];
   conditions.forEach((w,i)=>{
     assert.equal(w.grip,expected[i][0]/100);
     assert.equal(w.range,451*(expected[i][1]/100));

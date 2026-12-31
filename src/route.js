@@ -1,20 +1,9 @@
 import {Color, MathUtils} from 'three';
+import {random} from './random.js';
+export {random,seedNumber} from './random.js';
 
 export const LENGTH=64, STEP=2, REGION=1024, BLEND=320;
 export const {smoothstep,lerp}=MathUtils;
-export function random(seed) {
-  return ()=>{
-    seed=(seed+0x6D2B79F5)|0;
-    let n=Math.imul(seed^seed>>>15,1|seed);
-    n^=n+Math.imul(n^n>>>7,61|n);
-    return ((n^n>>>14)>>>0)/4294967296;
-  };
-}
-export function seedNumber(label) {
-  let value=2166136261;
-  for(const ch of label) value=Math.imul(value^ch.charCodeAt(0),16777619);
-  return value>>>0;
-}
 // Ground, canopy, horizon, zenith, ridge height, tree density.
 export const regions=[
   ['Pine forest',0x75804d,0x507958,0xd1e1df,0x357ac1,32,.94],
@@ -41,12 +30,13 @@ export function route(seed) {
     const weight=id=>(a.id===id?1-t:0)+(b.id===id?t:0);
     return {a,b,t,d,weight};
   }
-  // Continuous derivatives. Maximum lateral slope .305, grade .055.
-  const x=s=>19*Math.sin(s/112+phases[0])+4.5*Math.sin(s/59+phases[1])+13*Math.sin(s/249+phases[5]);
+  // Continuous derivatives. Gentle bends leave cornering grip at motorway speeds.
+  const x=s=>19*Math.sin(s/196+phases[0])+4.5*Math.sin(s/116+phases[1])+13*Math.sin(s/310+phases[5]);
   const y=s=>6*Math.sin(s/150+phases[2])+1.2*Math.sin(s/80+phases[3]);
   const yaw=s=>-Math.atan((x(s+1)-x(s-1))/2);
+  const curvature=s=>(yaw(s-1)-yaw(s+1))*.5*Math.cos(yaw(s));
   const pitch=s=>Math.atan((y(s+1)-y(s-1))/2*Math.cos(yaw(s)));
-  const deck=s=>smoothstep(s%REGION,160,256)*(1-smoothstep(s%REGION,448,544));
+  const deck=s=>smoothstep(zone(s).d,160,256)*(1-smoothstep(zone(s).d,448,544));
   function height(s,u) {
     const r=Math.abs(u), z=zone(s);
     const bridge=z.weight(3)*deck(s);
@@ -56,7 +46,8 @@ export function route(seed) {
     const slope=rise*h*smoothstep(r,8,158)+Math.sin(s*.22+u)*Math.min(1,(r-7)*.06);
     const portal=z.weight(1)*smoothstep(z.d,198,256)*(1-smoothstep(z.d,448,506));
     const bank=portal*smoothstep(r,7,10)*(1-smoothstep(r,13,65))*(15+h*7);
-    return lerp(slope+bank,-14-y(s),(u>0?z.weight(3):valley)*smoothstep(r,7,18));
+    const lot=lerp(slope+bank,.025,z.weight(6)*(1-smoothstep(r,56,98)));
+    return lerp(lot,-14-y(s),(u>0?z.weight(3):valley)*smoothstep(r,7,18));
   }
-  return {x,y,yaw,pitch,zone,height,seed,order};
+  return {x,y,yaw,pitch,curvature,zone,height,seed,order};
 }

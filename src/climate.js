@@ -12,7 +12,8 @@ const presets=[
   ['Snowfall',     .78,.53,1.12,451*.65,.36,.50,.77,.82,.27,0,.45,0,.2,0,0xd2e2ef],
   ['Snowstorm',    .98,.23,1.05,451*.65,.67,.50,.67,.74,.88,0,1,0,.63,0,0xb9cedf],
   ['Thunderstorm', 1,.15,.69,451*.45,1,.60,.77,.8,.95,1,0,0,.36,1,0x63788f],
-  ['Sandstorm',    .88,.33,.9,451*.35,.01,.70,.85,.82,1,0,0,1,.63,0,0xd8a267]
+  ['Sandstorm',    .88,.33,.9,451*.35,.01,.70,.85,.82,1,0,0,1,.63,0,0xd8a267],
+  ['Overcast',     1,.27,.92,451*.73,.08,1,.99,1,.39,0,0,0,.13,0,0xaebbc3]
 ];
 export const conditions=presets.map(([name,...values])=>{
   const tint=values.pop();
@@ -29,7 +30,7 @@ export const weights=[
   [16,11,0,0,9,35,29,0,0],    // snow valley
   [34,19,16,10,12,0,0,9,0],   // countryside
   [24,17,18,14,14,0,0,13,0]   // outskirts
-];
+].map((row,i)=>[...row,i===2?1:8]);
 export function chooseWeather(biome,last,rng){
   const row=weights[biome];
   const sum=row.reduce((n,v,i)=>n+(i===last?0:v),0);
@@ -95,21 +96,15 @@ export function createClimate(seed){
   return {update,override,value,get remaining(){return remaining},get target(){return target}};
 }
 
-// Blend back to dry response when approaching traffic. Gusts affect
-// steering effort but never move an unattended car into another lane.
+// Physical grip persists in traffic. Surface water drains more slowly
+// than rainfall, so stopping distances recover gradually after a shower.
 export function handling(w,speed,lane,traffic,input){
-  let room=Infinity;
-  for(const car of traffic){
-    const {ahead,speed:other,lane:otherLane}=car.userData;
-    if(ahead>=-5&&Math.abs(lane-otherLane)<4.2){
-      room=Math.min(room,(ahead-5)/Math.max(1,(speed-other)/3.6));
-    }
-  }
-  const exposure=smoothstep(room,2,4);
-  const gust=w.gust*w.wind*(.035+.075*w.dust)*exposure;
+  const crosswind=w.gust*w.wind*4;
+  const film=Math.max(0,(w.moisture??0)-w.wet);
   return {
-    throttle:lerp(1,w.grip,exposure),
-    braking:lerp(1,w.brake,exposure),
-    steer:input*lerp(1,w.response,exposure)*(1+gust*input)
+    grip:Math.min(w.grip,1-.29*film),
+    throttle:.63+.37*w.grip,braking:w.brake,
+    response:w.response,steer:input,crosswind,
+    material:w.snow>.1?'snow':w.rain>.65?'heavy rain':w.wet>.15||film>.15?'wet':'asphalt'
   };
 }

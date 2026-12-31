@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/icon.svg">
+<title>Roadfinity • Engine listening test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08121d;color:#f3f7fc;font:16px/1.45 system-ui}
+main{margin:5vh auto;max-width:580px;padding:clamp(18px,5vw,38px)}
+small,a{color:#85cdfc}h1{font-size:clamp(28px,7vw,42px);line-height:1;margin:10px 0 26px;letter-spacing:-1px}
+select,button{font:inherit;font-weight:600;min-height:50px;background:#1a3046;color:inherit;padding:9px 14px;border:1px solid #35516e;border-radius:10px;cursor:pointer}
+select,input{display:block;width:100%;margin:8px 0 21px}input{accent-color:#65c7ff;height:26px;cursor:pointer}
+output,b{float:right;font-variant-numeric:tabular-nums}section{padding:20px;background:#102134;border:1px solid #253d54;border-radius:16px;margin:20px 0}
+nav{display:flex;gap:9px}button{flex:1}button:disabled{opacity:.48;cursor:default}#play{width:100%;color:#08121d;background:#78d8ff}
+p{color:#b7c8dc;font-size:14px}#status{min-height:3em}a{font-size:14px}
+</style>
+<main>
+<small>ROADFINITY &nbsp; / &nbsp; AUDIO LAB</small>
+<h1>Engine listening test</h1>
+<label>Vehicle<select id="car"><option value="bugatti">Bugatti Chiron · W16</option><option value="gtr">Nissan GT-R R35 · V6</option></select></label>
+<button id="play">Start engine</button>
+<section>
+<label>Engine speed <output id="rev"></output><input type="range" id="rpm" min="800" step="10" value="800"></label>
+<label>Throttle <output id="gas"></output><input type="range" id="throttle" min="0" max="100" value="0"></label>
+Gear <b id="gear"></b>
+<p id="status" role="status">Start the engine to hear the selected recording.</p>
+<nav><button id="down">− Downshift</button><button id="up">+ Upshift</button></nav>
+</section>
+<p id="note"></p>
+<p>Hold RPM and move the throttle to compare load with overrun. The gear buttons apply the car’s gear ratios. Clip RPM values marked ~ are estimates.</p>
+<a href="/vehicle-audio.txt" target="_blank" rel="noopener">Recording credits and license ↗</a>
+</main>
+<script type="module">
+import {createMixer} from '../src/ambience.js';
+import {createRecordedEngine} from '../src/recorded-engine.js';
+import {audioProfiles} from '../src/vehicle-audio-profiles.js';
+const $=id=>document.getElementById(id);
+const rpm=$('rpm'),throttle=$('throttle'),car=$('car'),play=$('play');
+let ctx,motor,profile,gear=1,active=false,until=0,boost=0,previous=0;
+function show(){
+  $('rev').value=rpm.value+' rpm';
+  $('gas').value=throttle.value+'%';
+  $('gear').textContent=gear+' / '+profile.gears.length;
+  $('up').disabled=gear===profile.gears.length;
+  $('down').disabled=gear===1;
+}
+function select(){
+  profile=audioProfiles[car.value];gear=1;until=boost=0;
+  rpm.max=profile.redline;rpm.value=profile.idle;throttle.value=0;
+  $('note').textContent=profile.id==='gtr'?'Fi exhaust recording. Start at idle to hear the starter.':'Roadside recording. Upper RPMs extend the available Chiron samples.';
+  if(active)motor.start(profile);
+  show();
+}
+function shift(step){
+  if(active&&ctx.currentTime<until)return;
+  rpm.value=rpm.valueAsNumber*profile.gears[gear+step-1]/profile.gears[gear-1];
+  gear+=step;
+  if(active)until=ctx.currentTime+profile.shiftTime;
+  show();
+}
+function frame(){
+  if(active){
+    const now=ctx.currentTime,gas=throttle.valueAsNumber/100;
+    boost+=(gas-boost)*(1-Math.exp(-(now-previous)/profile.boostTime));
+    previous=now;
+    const s=motor.update({rpm:rpm.valueAsNumber,gear,throttle:gas,boost,shift:Math.max(0,until-now),
+      speed:rpm.valueAsNumber<=profile.idle?0:35},'Chase');
+    const label=s.recordings+(s.recordedShift?' · '+s.recordedShift:'');
+    if($('status').textContent!==label)$('status').textContent=label;
+  }
+  requestAnimationFrame(frame);
+}
+function stop(){
+  if(!active)return;
+  active=false;motor.stop();boost=0;until=0;play.textContent='Start engine';
+  $('status').textContent='Stopped';
+}
+play.onclick=async()=>{
+  if(active)return stop();
+  if(!ctx){
+    ctx=new AudioContext();
+    const mix=createMixer(ctx,{volume:75,engine:85});
+    mix.gate.gain.value=1;
+    motor=createRecordedEngine(ctx,mix.buses.engine);
+  }
+  await ctx.resume();
+  active=true;previous=ctx.currentTime;
+  play.textContent='Stop engine';
+  motor.start(profile);
+};
+car.onchange=select;rpm.oninput=throttle.oninput=show;
+$('down').onclick=()=>shift(-1);$('up').onclick=()=>shift(1);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+select();frame();
+</script>
+</html>

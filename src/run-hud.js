@@ -4,17 +4,33 @@ function panel(id,parent=app){
   node.id=id;node.hidden=true;parent.append(node);return node;
 }
 const status=panel('survival'),warning=panel('hazard'),notice=panel('reward'),summary=panel('summary',document.querySelector('.card'));
+const guide=panel('flyover');
+guide.innerHTML='<b>EXIT 12</b><span></span>';
 document.querySelector('#message').after(summary);
 status.innerHTML='<span class="condition"><i></i></span><b></b><span></span><span></span>';
 warning.role='alert';notice.role='status';
 let time=0,previous='';
 export function resetHud(relaxed){
-  summary.hidden=notice.hidden=warning.hidden=true;
+  summary.hidden=notice.hidden=warning.hidden=guide.hidden=true;
   status.hidden=relaxed;
   previous='';time=0;
   app.classList.remove('impact');
 }
-export function updateHud(result,stats,dt,health=100,wallet=0){
+export function routeHud(motion){
+  const {ramp,onRamp,lane}=motion;
+  let cue='';
+  if(motion.crossover)cue='Median open · Check traffic';
+  if(onRamp){
+    cue=ramp.dist<36?'Overbridge':ramp.side>0?'Climbing ramp':'Merge ahead';
+  }else if(ramp&&!ramp.split){
+    if(ramp.side>0)cue=lane>5.55?'On exit · Straighten':'Flyover ↗';
+    else if(lane< -5.4)cue='Merge right →';
+  }
+  if(motion.mergeBusy)cue='Traffic alongside · Yield';
+  guide.hidden=!cue;
+  if(cue&&guide.lastChild.textContent!==cue)guide.lastChild.textContent=cue;
+}
+export function updateHud(result,stats,dt,health=100,wallet=0,onRamp=false){
   const {feedback,event:e,impact}=result;
   const parts=status.children;
   const key=[stats.score,stats.coins,stats.health].join('/');
@@ -26,7 +42,7 @@ export function updateHud(result,stats,dt,health=100,wallet=0){
     parts[3].textContent='● '+wallet;
     previous=key;
   }
-  warning.hidden=e.hit||e.ahead>510||e.ahead< -5;
+  warning.hidden=onRamp||e.hit||e.ahead>510||e.ahead< -5;
   if(!warning.hidden){
     const action=e.ahead>285?(e.safe<0?'Prepare left':'Prepare right'):(e.safe<0?'← Keep left':'Keep right →');
     const text=e.name+'  ·  '+Math.max(0,Math.ceil(e.ahead/5)*5)+' m   '+action;
