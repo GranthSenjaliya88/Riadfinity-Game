@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="color-scheme" content="dark">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#040911">
   <style>body{margin:0;background:#040911}#overlay[data-screen=ready]{background:#040911}</style>
   <link rel="icon" href="/icon.svg">
@@ -13,10 +13,21 @@
   <link rel="stylesheet" href="/src/weather.css">
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/menu.css">
+  <link rel="stylesheet" href="/src/viewport.css">
 </head>
 <body><div id="app"><main id="game" aria-label="Highway driving view"></main><header><a href="/" class="brand">ROADFINITY</a><button id="full" aria-label="Fullscreen" title="Fullscreen">⛶</button><button id="view" title="Switch camera (C)" aria-label="Switch camera" aria-keyshortcuts="C">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6.5h4L9 4h6l2 2.5h4a1 1 0 0 1 1 1V19H2V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="12.5" r="3.6"/></svg>
-<span>Chase</span><kbd>C</kbd></button><button id="pause" class="small" aria-label="Pause game">Ⅱ</button></header><div class="hud"><div><small>DISTANCE</small><strong id="distance">0.00 <em>km</em></strong></div><div><small>SPEED</small><strong id="speed">0 <em>km/h</em></strong> <b id="gear">D3</b><span hidden id="beam">LIGHTS</span></div><div><small>BEST</small><strong id="best">0.00 <em>km</em></strong></div></div><div class="hint">← → / A D &nbsp; STEER <span>•</span> ↑ ↓ / W S &nbsp; ACCELERATE / BRAKE</div><div class="touch"><button data-key="left" aria-label="Steer left">←</button><button data-key="right" aria-label="Steer right">→</button><div class="touch-spacer"></div><button data-key="handbrake" aria-label="Handbrake">P</button><button data-key="brake" aria-label="Brake">−</button><button data-key="gas" aria-label="Accelerate">+</button></div>
+<span>Chase</span><kbd>C</kbd></button><button id="pause" class="small" aria-label="Pause game">Ⅱ</button></header><div class="hud"><div><small>DISTANCE</small><strong id="distance">0.00 <em>km</em></strong></div><div><small>SPEED</small><strong id="speed">0 <em>km/h</em></strong> <b id="gear">D3</b><span hidden id="beam">LIGHTS</span></div><div><small>BEST</small><strong id="best">0.00 <em>km</em></strong></div></div><div class="hint">← → / A D &nbsp; STEER <span>•</span> ↑ ↓ / W S &nbsp; ACCELERATE / BRAKE</div><div class="touch" role="group" aria-label="Driving controls">
+  <button data-key="left" aria-label="Steer left"><svg viewBox="0 0 32 32"><path d="m20 6-10 10 10 10"/></svg></button>
+  <button data-key="right" aria-label="Steer right"><svg viewBox="0 0 32 32"><path d="m12 6 10 10-10 10"/></svg></button>
+  <div class="touch-spacer"></div>
+  <button data-key="handbrake" aria-label="Handbrake">
+    <svg viewBox="0 0 36 32"><path d="M4 27h28v-4H19l-3-4H8l-4 4zM12 19 26 6m-5 1 7-5 3 3-6 6z"/></svg>
+    <span>Hand</span>
+  </button>
+  <button data-key="brake" aria-label="Brake"><i></i><span>Brake</span></button>
+  <button data-key="gas" aria-label="Accelerate"><i></i><span>Gas</span></button>
+</div>
 <section class="overlay" id="overlay" data-screen="ready" aria-labelledby="title">
   <nav class="drive-nav" aria-label="Roadfinity">
     <a class="drive-logo" href="/" aria-label="Roadfinity home">

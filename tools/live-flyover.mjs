@@ -8,9 +8,11 @@ import {tmpdir} from 'node:os';
 const base=process.env.ROADFINITY_URL||'http://127.0.0.1:5174';
 const dir=join(tmpdir(),'roadfinity-final','flyover-drive');
 await mkdir(dir,{recursive:true});
-const browser=await chromium.launch({channel:'chrome'});
+const browser=await chromium.launch({channel:'chrome',chromiumSandbox:true});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});
+  const origin=new URL(base).origin;
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   page.setDefaultTimeout(60000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));

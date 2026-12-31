@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roadfinity · Traffic inspection</title>
+<link rel="icon" href="/icon.svg">
+<style>
+body{margin:0;background:#18232f;color:#fff;font:14px system-ui}
+canvas{display:block}
+nav{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+select,button,label,output{font:inherit;color:inherit;background:#101925ed;border:1px solid #586777;border-radius:5px;padding:7px}
+button,select,label{cursor:pointer}
+output{position:absolute;bottom:12px;left:12px;font:13px monospace;pointer-events:none}
+.mode-tools,#conditions,[hidden]{display:none}
+</style>
+<div id="game"></div><div class="mode-tools"></div>
+<nav>
+<select id="model" aria-label="Vehicle"></select>
+<select id="view" aria-label="Camera"></select>
+<select id="level" aria-label="Detail"></select>
+<select id="range" aria-label="Distance"></select>
+<select id="sky" aria-label="Conditions"></select>
+<label><input id="brake" type="checkbox">Brake</label>
+<label><input id="signal" type="checkbox">Signal</label>
+<label><input id="roll" type="checkbox">Drive</label>
+</nav>
+<output>Loading fleet…</output>
+<script type="module" src="./traffic-lab.js"></script>
+</html>

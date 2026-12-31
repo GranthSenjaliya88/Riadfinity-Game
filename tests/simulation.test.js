@@ -1,12 +1,14 @@
 import {pilot} from './test-driver.js';
-import {FACE} from '../src/barriers.js';
+import {FACE,railOnLayer,sections} from '../src/barriers.js';
+import {box} from '../src/collider.js';
+import {profiles} from '../src/vehicle-profiles.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createSimulation} from '../src/simulation.js';
 import {createDriving} from '../src/driving.js';
-import {route} from '../src/route.js';
+import {route,seedNumber,STEP} from '../src/route.js';
 import {tuning} from '../src/progress.js';
-import {crossing,junction,rampPavement} from '../src/interchange.js';
+import {crossing,FORK,junction,rampPavement} from '../src/interchange.js';
 import {STEP_SECONDS as dt,surface} from '../src/dynamics.js';
 
 const stock={speed:0,handling:0,acceleration:0,braking:0,durability:0};
@@ -141,6 +143,64 @@ test('steering onto the ramp takes the car over traffic and back into the left l
       assert.equal(previous.onRamp,false);
       assert.equal(previous.lift,0);
       assert.ok(exit?top>7&&Math.abs(previous.lane+3.6)<.7:top===0&&Math.abs(previous.lane)<.5);
+    }
+  }
+});
+test('flyover has two continuous edges from fork to merge and a joined highway divider',()=>{
+  const path=route(seedNumber('try19'));
+  for(const center of [224,224+7168]){
+    for(let s=center-FORK;s<center+FORK;s+=STEP){
+      const walls=sections(path,s).filter(r=>railOnLayer(r,true));
+      assert.equal(walls.length,2);
+      for(const [i,dir] of [-1,1].entries()){
+        const wall=walls[i];
+        for(const [z,x,w] of [[s,wall.x0,wall.w0],[s+STEP,wall.x1,wall.w1]]){
+          const ramp=junction(path,z);
+          assert.ok(Math.abs(x-dir*w-(ramp.x+dir*ramp.width/2))<1e-8);
+        }
+      }
+      // Walk along the highway toward the tip at each end. The last
+      // independent metal beam and the shared divider must actually meet.
+      if(Math.abs(s+STEP/2-center)<90)continue;
+      const side=s<center?1:-1;
+      const end=s+side*STEP;
+      if(end<center-FORK||end>=center+FORK)continue;
+      const boundary=z=>sections(path,z).filter(r=>railOnLayer(r,false)&&side*(r.x0-path.x(z))>0)
+        .sort((a,b)=>side*(a.x0-b.x0))[0];
+      const a=boundary(s),b=boundary(end);
+      const left=side>0?a:b,right=side>0?b:a;
+      assert.ok(Math.abs(left.x1-right.x0)<=left.w1+right.w0+1e-8,'gap near '+s);
+    }
+  }
+});
+test('steering into the fork, merge and diagonal bridge seams keeps the car on its road',()=>{
+  const path=route(seedNumber('try19'));
+  const weather={value:{},step:(dt,s,v,steer)=>({...control,steer})};
+  const car={physics:profiles.bugatti,geometry:{collider:box(.94,2.25)}};
+  for(const debugColliders of [false,true]){
+    const sim=createSimulation({route:path},car,weather,{step(){}},tuning(stock),
+      {...settings,auto:true,debugColliders});
+    for(const [start,lane,speed,turn,steer,finish,bridge] of [
+      [90,7,75,104,-.7,148,true],
+      [90,4.4,75,100,1,148,false],
+      [316,junction(path,316).offset,75,323,1,344,true],
+      [316,-3.6,75,321,-1,344,false],
+      [170,junction(path,170).offset,150,180,1,300,true],
+      [170,junction(path,170).offset,220,176,1,300,true]
+    ]){
+      sim.reset(speed,start,lane);
+      let s=start,contact=false;
+      for(let i=0;i<1200&&s<finish;i++){
+        const m=sim.advance(dt,{steer:s>=turn?steer:0}).motion;
+        s=m.s;
+        contact||=m.contactEvents.some(e=>e.kind==='rail'&&e.state==='enter');
+        if(!m.ramp?.split)continue;
+        assert.equal(m.onRamp,bridge,'wrong road at '+s);
+        const r=junction(path,s);
+        assert.ok(bridge?Math.abs(m.lane-r.offset)<r.width/2:Math.abs(m.lane)<FACE,
+          'outside road at '+s+' m');
+      }
+      assert.ok(contact&&s>=finish,'expected scrape and forward progress from '+start);
     }
   }
 });

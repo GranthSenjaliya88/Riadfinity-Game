@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {sampleRelief} from './relief.js';
 
 // Reflect the visible scene across a plane tangent to the road at the car.
 // The wet shader breaks up the projection with the asphalt grain. Low
@@ -17,6 +18,7 @@ export function createWetRoad(renderer,scene,camera,world,player,options,fleet){
   };
   const road=world.chunks[0].road.mesh.material;
   road.onBeforeCompile=shader=>{
+    sampleRelief(shader);
     Object.assign(shader.uniforms,uniforms);
     shader.vertexShader='attribute float opening; varying float rampSide; varying vec3 roadWorld;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nrampSide=opening;roadWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -46,7 +48,7 @@ export function createWetRoad(renderer,scene,camera,world,player,options,fleet){
       float film=surfaceWater*(.45+.55*pools);
       roughnessFactor=mix(roughnessFactor,.18,film);
     `).replace('#include <opaque_fragment>',`
-      float grain=texture2D(map,paintUv).g;
+      float grain=sampledDiffuseColor.g;
       float shoulder=smoothstep(.38,.42,abs(vMapUv.x-.5));
       float paint=smoothstep(.18,.64,grain);
       float water=film*(1.-paint*.88);
@@ -100,7 +102,7 @@ export function createWetRoad(renderer,scene,camera,world,player,options,fleet){
       #include <opaque_fragment>`);
   };
   let frame=0,previousQuality=-1;
-  function render(w,quality,open,meters){
+  function render(w,quality,open,meters,prepare){
     uniforms.roadOffset.value=meters+3;uniforms.rainTime.value=w.clock;uniforms.drops.value=w.rain*open;
     uniforms.headlightPower.value=Math.min(1,world.environment.beams.intensity/110);
     uniforms.laneOffset.value=player.position.x;
@@ -134,6 +136,7 @@ export function createWetRoad(renderer,scene,camera,world,player,options,fleet){
     }
     uniforms.mirrorMix.value=T.MathUtils.smoothstep(w.wet,.1,.38);
     if(frame++%(quality===2?2:3))return;
+    prepare?.();
     normal.set(0,1,0).applyQuaternion(player.quaternion);
     point.copy(player.position).addScaledVector(normal,.04);
     plane.setFromNormalAndCoplanarPoint(normal,point);

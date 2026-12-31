@@ -14,6 +14,6 @@ Tevy released the following version 1 models under [CC0 1.0](https://creativecom
 | 7 | [City Taxi](https://tevy.dev/models/city-taxi) | 0, 2 |
 | 8 | [Muscle Car](https://tevy.dev/models/muscle-car) | 0, 2 |
 
-Roadfinity adjusts dimensions, body contours, paint, glazing, lights, registration plates and wheel animation in game. The separate player vehicle is outside this list.
+Roadfinity creates five shared detail levels from each primary GLB at load time. The secondary GLBs are available for recovery. The sports fastback uses the Family Sedan as its source. Body contours, trim, paint, glass, lights, registration plates, commercial markings and wheel animation are adjusted or generated in game. The separate player vehicle is outside this list.
 
 The Basis Universal transcoder files from Three.js are distributed under Apache 2.0. See Apache-2.0.txt and [Basis Universal](https://github.com/BinomialLLC/basis_universal). Meshoptimizer decoding is included under the MIT license in meshoptimizer-MIT.txt.

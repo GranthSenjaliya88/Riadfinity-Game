@@ -104,7 +104,7 @@ export function createLamps(scene,player,vehicle,traffic){
   ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
   const map=new T.CanvasTexture(c);
   const halo=color=>new T.SpriteMaterial({map,color,depthWrite:false,blending:T.AdditiveBlending,transparent:true,fog:false});
-  const amber=halo(0xffdfa3),red=halo(0xff351b);
+  const amber=halo(0xffdfa3);
   const lamps=Array.from({length:20},()=>{
     const sprite=new T.Sprite(amber);scene.add(sprite);return sprite;
   });
@@ -112,38 +112,65 @@ export function createLamps(scene,player,vehicle,traffic){
     const light=new T.PointLight(0xffdfad,0,21,1.6);scene.add(light);return light;
   });
   const cars=traffic.slice(),paint=new Set();
-  const indicator=halo(0xff9109);
-  indicator.color.multiplyScalar(3.2);
-  for(const car of cars)for(const x of [-1,1]){
-    const s=new T.Sprite(red);s.position.set(x*[.65,.708,.735,.822,.718,1.06,.831,.8,.53][car.userData.type],car.userData.lightY,car.userData.length/2+.014);s.scale.setScalar(.84);car.add(s);
-    const flash=new T.Sprite(indicator);
-    flash.position.copy(s.position);
-    flash.position.x+=x*.075;
-    flash.scale.set(.66,.39,1);
-    flash.visible=false;
-    car.add(flash);
-    const d=car.userData;
-    d.tailWidth=Math.abs(s.position.x);
-    (d.indicators??=[]).push({flash,x});
-  }
+  // A fixed pool keeps the light count (and compiled programs) stable.
+  // Fade the previous owner's beam out before handing a slot to a new car.
+  const roadLights=cars.length?Array.from({length:2},()=>{
+    const light=new T.SpotLight(0xfff1d9,0,24,.39,.77,1.65);
+    light.visible=cars[0].userData.meshTier>=2;
+    scene.add(light,light.target);
+    return {light,car:null};
+  }):[];
+  let lastTime=0;
   vehicle.ready.then(()=>player.traverse(o=>{
     if(o.material?.envMap)paint.add(o.material);
   }));
-  return (world,w)=>{
+  function update(world,w){
     const {night,tunnel,sky}=world.environment;
     const on=Math.min(1,night*1.6+tunnel+.72*w.mist+.38*w.rain);
     const mist=w.mist+w.rain*.36;
     amber.opacity=(.58+.4*mist)*on;
-    red.opacity=(.44+.36*mist)*on;
+    const intensity=(.79-.64*night)*(1-.38*w.cloud)*(1-.64*tunnel);
+    const rotation=sky.sunDir.value.x*1.5;
+    const wet=(w.moisture??w.wet)*(1-tunnel);
+    const front=.105+3.4*on;
     world.environment.materials.tower.envMapIntensity=.57-.49*night;
     for(const car of cars){
       const d=car.userData;
       if(d.lastSignal!==d.signal){d.lastSignal=d.signal;d.signalStart=w.clock;}
-      for(const {flash,x} of d.indicators)
-        flash.visible=x===d.signal&&car.position.z>-100&&(w.clock-d.signalStart)%.73<.37;
-      for(const finish of car.userData.finishes)finish.envMapIntensity=.76-.62*night;
-      car.userData.lamp.emissiveIntensity=on*3;
-      car.userData.tail.emissiveIntensity=car.userData.braking?4:.07+on*2.4;
+      const turn=d.signal&&(w.clock-d.signalStart)%.73<.37?d.signal:0;
+      d.lamp.emissiveIntensity=front;
+      d.tail.emissiveIntensity=d.braking?5.6:.095+on*1.45;
+      d.lampState?.set(front,d.tail.emissiveIntensity,turn,d.speed<0?2:0);
+      if(car.visible){
+        d.updateFinish?.(wet,w.cloud,intensity,rotation);
+        if(d.shadow)d.shadow.material.opacity=.88-.18*w.cloud-.17*night;
+      }
+    }
+    cars[0]?.userData.batches?.light(intensity,rotation,wet);
+    const step=Math.max(0,Math.min(.1,w.clock-lastTime));
+    lastTime=w.clock;
+    for(const slot of roadLights){
+      const {light}=slot;
+      let car=slot.car;
+      const enabled=light.visible&&on>.02;
+      if(!enabled||!car?.visible||car.userData.distance>37){
+        light.intensity=Math.max(0,light.intensity-step*210);
+        if(light.intensity>0)continue;
+        slot.car=car=null;
+        if(!enabled)continue;
+        let distance=33;
+        for(const other of cars){
+          if(!other.visible||other.userData.distance>=distance||roadLights.some(s=>s.car===other))continue;
+          car=other;distance=other.userData.distance;
+        }
+        if(!car)continue;
+        slot.car=car;
+      }
+      const {length,distance}=car.userData;
+      const power=on*32*(1-smoothstep(distance,23,37));
+      light.intensity=T.MathUtils.damp(light.intensity,power,10,step);
+      light.position.set(0,.78,-length*.5-.1).applyQuaternion(car.quaternion).add(car.position);
+      light.target.position.set(0,-.13,-length*.5-12).applyQuaternion(car.quaternion).add(car.position);
     }
     const playerOn=player.userData.headlights===undefined?on:Number(player.userData.headlights);
     for(const m of paint){
@@ -172,5 +199,9 @@ export function createLamps(scene,player,vehicle,traffic){
     while(p<pools.length)pools[p++].intensity=0;
     world.environment.materials.glow.color.setScalar(.74+on*1.8);
     world.environment.materials.street.color.setScalar(.18+on*3.6);
+  }
+  update.setTier=tier=>{
+    for(const {light} of roadLights)light.visible=tier>=2;
   };
+  return update;
 }

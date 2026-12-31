@@ -43,9 +43,11 @@ export function performanceBudget(renderer,world,options){
   function resize(){
     const limit=[.78,1.25,1.5,2][tier];
     const pixels=[750000,1500000,2300000,3700000][tier];
-    const dpr=Math.min(devicePixelRatio,limit,Math.sqrt(pixels/(innerWidth*innerHeight)));
+    const host=renderer.domElement?.closest?.('#app > #game');
+    const width=host?.clientWidth||innerWidth,height=host?.clientHeight||innerHeight;
+    const dpr=Math.min(devicePixelRatio,limit,Math.sqrt(pixels/(width*height)));
     renderer.setPixelRatio(dpr*scale);
-    renderer.setSize(innerWidth,innerHeight);
+    renderer.setSize(width,height);
     const size=shadowSizes[scale<.78&&tier>1?tier-1:tier];
     if(size&&size!==shadow.mapSize.x){
       shadow.mapSize.set(size,size);

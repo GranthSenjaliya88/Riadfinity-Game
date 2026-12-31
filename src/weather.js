@@ -33,6 +33,12 @@ export function createWeather({scene,camera,renderer,world,player,traffic,vehicl
   let effects=createParticles(scene,player,traffic,options.tier);
   let probe=localReflections(renderer,scene,player,vehicle,options,traffic);
   const reflection=createWetRoad(renderer,scene,camera,world,player,options,fleet);
+  let reflecting=false;
+  function prepareReflection(){
+    reflecting=true;
+    for(const car of fleet)if(car.visible)car.userData.reflectionPass?.(true);
+    world.reflectionPass(true);
+  }
   const tint=new T.Color();
   const paint=[];
   vehicle.ready.then(rig=>{
@@ -120,22 +126,20 @@ export function createWeather({scene,camera,renderer,world,player,traffic,vehicl
     scene.environmentRotation.y=sky.sunDir.value.x*1.5;
     lamps(world,w);
     effects.update({...w,flash:options.reducedFlashes?0:w.flash,wet:moisture,mist:Math.max(w.mist,.25*dawn),dust:Math.max(w.dust,.1*zone.weight(2))},meters,speed,open,night,quality);
-    // Low uses the road shader only. Avoid switching every scenery and vehicle LOD twice.
-    if(options.tier<2&&(quality===0||moisture<.1)){
-      reflection.render({...w,wet:moisture},quality,open,meters);
-      return;
-    }
-    for(const car of fleet)if(car.visible)car.userData.reflectionPass?.(true);
+    // Let each pass check its cadence before touching the scene graph.
     try{
-      world.reflectionPass(true);
-      if(!reflection.render({...w,wet:moisture},quality,open,meters))probe();
+      if(!reflection.render({...w,wet:moisture},quality,open,meters,prepareReflection))probe(prepareReflection);
     }finally{
-      world.reflectionPass(false);
-      for(const car of fleet)if(car.visible)car.userData.reflectionPass?.(false);
+      if(reflecting){
+        reflecting=false;
+        world.reflectionPass(false);
+        for(const car of fleet)if(car.visible)car.userData.reflectionPass?.(false);
+      }
     }
   }
   function setTier(){
     const next=Math.min(options.tier,2);
+    lamps.setTier(options.tier);
     if(next!==quality){
       effects.dispose();
       effects=createParticles(scene,player,fleet,options.tier);

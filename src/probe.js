@@ -46,8 +46,9 @@ export function localReflections(renderer,scene,player,vehicle,options,traffic){
     });
   });
   let frame=0;
-  const render=()=>{
+  const render=prepare=>{
     if(!ultra && frame++%2)return;
+    prepare?.();
     const face=(ultra?frame++:Math.floor(frame/2))%6;
     const prev=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate;
     cam.position.copy(player.position);cam.position.y+=1.02;cam.updateMatrixWorld();

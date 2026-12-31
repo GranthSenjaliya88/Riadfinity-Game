@@ -9,7 +9,8 @@ export const HALF_RAIL=RAIL_WIDTH*RIB/2;
 export const RAIL_CENTER=6.65, FACE=RAIL_CENTER-HALF_RAIL;
 // Start both faces at the actual fork. The inside wall is also the highway
 // divider until the ramp has moved far enough for a separate highway rail.
-export const parapetHeight=dist=>.7*(1-smoothstep(dist,FORK-4,FORK));
+const FULL_HEIGHT=FORK-4;
+export const parapetHeight=dist=>.7*(1-smoothstep(dist,FULL_HEIGHT,FORK));
 const SEPARATION=106; // Last 2 m row where the inner edge still meets the main rail.
 export const railOnLayer=(rail,onRamp)=>onRamp?rail.deck:!rail.concrete||rail.shared;
 const cache=new WeakMap();
@@ -35,7 +36,9 @@ export function sections(path,s){
       if(!offset&&a&&b&&dir===a.side){
         const mid=Math.abs(s+STEP/2-a.center);
         if(mid>SEPARATION&&mid<a.end){
-          if(mid>=FORK){
+          // Carry the outside beam over the sloped start of the concrete
+          // until both are at the same height. They share one inner face.
+          if(mid>=FULL_HEIGHT){
             const outer=r=>r.x+dir*(r.width/2+HALF_RAIL-
               (7+HALF_RAIL-RAIL_CENTER)*(1-smoothstep(r.width,0,1)));
             add('main0/'+dir,outer(a),outer(b),a.y+.7,b.y+.7,HALF_RAIL,HALF_RAIL,true);
@@ -54,7 +57,8 @@ export function sections(path,s){
     }
     if(a&&b){
       const h0=parapetHeight(a.dist),h1=parapetHeight(b.dist);
-      if(h0||h1){
+      const outerBeam=dir===a.side&&Math.min(a.dist,b.dist)>=FULL_HEIGHT;
+      if((h0||h1)&&!outerBeam){
         const w0=h0/7,w1=h1/7;
         add('main0/'+dir,a.x+dir*(a.width/2+w0),b.x+dir*(b.width/2+w1),
           a.y+h0,b.y+h1,w0,w1,true,true,Math.min(a.dist,b.dist)>=SEPARATION);

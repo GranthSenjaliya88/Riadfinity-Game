@@ -4,6 +4,19 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export function lighting(scene, renderer) {
+  // Skip the normalization, attenuation and cone calculations for unlit
+  // lamp slots, without compiling a different program at dawn or dusk.
+  const pars=T.ShaderChunk.lights_pars_begin;
+  if(!pars.includes('inactive lamp')){
+    T.ShaderChunk.lights_pars_begin=pars.replace(
+      /vec3 lVector = (pointLight|spotLight)\.position - geometryPosition;/g,
+      `// inactive lamp
+      if(all(equal($1.color,vec3(0.)))){
+        light.direction=vec3(0.); light.color=vec3(0.); light.visible=false;
+        return;
+      }
+      $&`);
+  }
   // Keep the same light slots throughout the day so dawn, tunnels and
   // street lamps do not trigger shader recompiles. Zero radiance adds
   // nothing to either the Lambert or physical direct-light integral.

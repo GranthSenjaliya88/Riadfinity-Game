@@ -28,3 +28,48 @@ footer{border-top:1px solid #252c38;padding:30px 0;gap:26px;color:#929fb0;font-s
   main:has(.sidebar){position:relative;padding-right:336px}
   .placement.sidebar{display:block;position:absolute;right:0;top:36px;width:300px;height:600px}
 }
+
+/* Keep the menu usable around cutouts, toolbars and split-screen panes. */
+body{margin:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.wrap{width:min(92%,1480px,calc(100% - 2 * max(env(safe-area-inset-left),env(safe-area-inset-right)) - 20px))}
+nav.open{max-height:calc(100dvh - 70px - env(safe-area-inset-top));overflow:auto;overscroll-behavior:contain}
+@media(any-pointer:coarse),(max-width:840px){
+  .bar .actions a,.burger,.sectionTitle a,.garage-header button,.part button,footer a{min-height:44px}
+  .burger,.bar .actions a{min-width:44px;justify-content:center}
+  .bar .actions{gap:4px}
+  .options select,form input,textarea{font-size:16px;max-width:100%}
+  .options input[type=range]{min-height:36px}
+  .showroom{min-height:clamp(270px,44dvh,490px)}
+  .garage>*{min-width:0}
+}
+@media(max-width:460px){
+  .options label,.daily,.sectionTitle{flex-wrap:wrap;gap:9px}
+  .options span{flex:1;min-width:126px}
+  .options input[type=range]{width:min(33vw,120px)}
+  .daily>*{min-width:0}
+  .daily .cta{justify-content:center;width:100%}
+  .hero .copy{padding:20px}
+  .hero h1{font-size:clamp(41px,12.5vw,54px)}
+  .part>div{min-width:0}
+  .part small{display:block;margin:3px 0}
+  .bar .logo{gap:3px;font-size:clamp(16px,5vw,20px)}
+  .bar .coins{font-size:13px;padding:6px;gap:3px}
+  .records h3{font-size:clamp(20px,6vw,27px)}
+  .records .panel{padding:12px;min-width:0;overflow-wrap:anywhere}
+  .panel{overflow-wrap:anywhere}
+}
+@media(max-width:355px){
+  .bar .logo svg{display:none}
+  .bar .actions{gap:0}
+  .sectionTitle h2{font-size:24px}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .modeText h3{font-size:23px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .bar{height:54px}
+  .hero{min-height:clamp(240px,76dvh,360px)}
+  .hero .copy{padding:20px 5%}
+  .hero h1{font-size:clamp(37px,12dvh,54px);margin-block:10px 16px}
+  .hero .cta{padding:12px 24px;font-size:18px}
+  main.home{padding-top:12px}
+}

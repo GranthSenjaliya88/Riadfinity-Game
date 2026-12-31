@@ -5,7 +5,7 @@ import {junction,crossing,rampPavement} from './interchange.js';
 import {surface} from './dynamics.js';
 import {model,woodland} from './assets.js';
 import {facade,crag,guardrail,saguaro} from './scenery.js';
-import {relief} from './relief.js';
+import {relief,sampleRelief} from './relief.js';
 import {illuminate} from './daylight.js';
 import * as T from 'three';
 import {LENGTH,STEP,route,random,lerp,smoothstep} from './route.js';
@@ -97,6 +97,7 @@ function resources(tier){
   const surface=()=>new T.MeshStandardMaterial({roughness:.86,vertexColors:true,side:T.DoubleSide});
   const foliage=new T.MeshLambertMaterial({map:sheet,alphaTest:.38,side:T.DoubleSide});
   const road=surface(),ramp=surface(),terrain=surface(),concrete=surface();
+  for(const m of [road,ramp,terrain,concrete])m.onBeforeCompile=sampleRelief;
   applySurfaces({road,ramp,terrain,concrete},tier);
   return {
     road,ramp,barrier:surface(),terrain,concrete,
@@ -109,8 +110,20 @@ function resources(tier){
     water:new T.MeshPhongMaterial({color:0x217e9e,shininess:64,side:T.DoubleSide})
   };
 }
+// The root scene has identity transform. Every chunk child is fixed in
+// chunk space. Reflection cameras and the main view share the translation.
+class RoadChunk extends T.Group{
+  updateMatrixWorld(force){
+    if(!this.visible)return;
+    const {x,y,z}=this.position;
+    const e=this.matrixWorld.elements;
+    if(!this.matrixWorldNeedsUpdate&&e[12]===x&&e[13]===y&&e[14]===z)return;
+    super.updateMatrixWorld(force);
+  }
+}
 function makeChunk(scene,m,tier){
-  const group=new T.Group();scene.add(group);
+  const group=new RoadChunk();scene.add(group);
+  group.matrixWorldNeedsUpdate=true;
   const road=strip(lanes.length,m.road), terrain=[strip(banks.length,m.terrain),strip(banks.length,m.terrain)];
   const opening=new T.BufferAttribute(new Float32Array(ROWS*lanes.length),1);
   road.mesh.geometry.setAttribute('opening',opening);
@@ -176,6 +189,12 @@ function makeChunk(scene,m,tier){
       heights[b+1]*(f+t-1)+heights[i+1]*(1-t)+heights[b]*(1-f);
   }
   const chunk={bulbs:[],group,road,index:null,fill,lod,setTier(next){tier=next}};
+  // The chunk moves as a unit. Recycling updates vertices and instance
+  // buffers, never these local transforms (including the return tunnel).
+  for(const mesh of group.children){
+    mesh.updateMatrix();
+    mesh.matrixAutoUpdate=false;
+  }
   let backgroundPines=0,backgroundOaks=0,allPines=0,allOaks=0;
   function lod(distance,reflecting=false){
     grass.mesh.visible=!reflecting&&distance<[42,88,132,175][tier];
@@ -495,6 +514,7 @@ export function createWorld(scene,lighting,tier=1){
     material.userData.snow=m.foliage.userData.snow??{value:0};
     material.customProgramCacheKey=()=>material===m.terrain?'terrain':'leaves';
     material.onBeforeCompile=shader=>{
+      if(material===m.terrain)sampleRelief(shader);
       if(material!==m.terrain){
         shader.uniforms.breeze=m.foliage.userData.wind;
         shader.vertexShader='uniform vec2 breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`

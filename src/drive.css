@@ -14,14 +14,11 @@
 #full{margin-left:auto;background:#14202dc9;border:1px solid #ffffff55;border-radius:24px;padding:7px 13px;color:white;font-size:21px;cursor:pointer}
 #app #view{margin-left:10px}
 #app .time-controls [hidden]{display:none}
-#app .touch button{width:66px;height:66px;font-weight:bold;font-size:28px;background:#112238d6;border-color:#a1bcda96}
-#app [data-key=gas]{background:#137fe4dd}
-#app .touch button:active{background:#008cff}
 #app .hud strong{font-variant-numeric:tabular-nums}
 #app #speed{color:#66bdff;font-size:29px}
 
 #app:has(.overlay:not(.hidden)) :is(.hud,header,.hint,.day-clock,#conditions,.touch){visibility:hidden}
-@media(max-width:600px){#app .brand{font-size:18px}#app .touch button{width:58px;height:58px}#app .links{gap:13px}#app .card h1{font-size:54px}#app .instructions{display:none}#app .hud{top:72px}#app .day-clock{top:132px}#app #conditions{top:158px}}
+@media(max-width:600px){#app .brand{font-size:18px}#app .links{gap:13px}#app .card h1{font-size:54px}#app .instructions{display:none}#app .hud{top:72px}#app .day-clock{top:132px}#app #conditions{top:158px}}
 @media(max-height:520px){#app .overlay{padding:14px 5%}#app .card h1{font-size:38px;margin:5px 0}#app .instructions{display:none}#app .time-controls,#app .links{margin-top:7px}#app #survival{bottom:6px}}
 @media(pointer:coarse),(max-width:750px){#app .touch{display:flex}#app .hint{display:none}}
 
@@ -29,7 +26,6 @@
 #app .hud small,#app .hud em{color:#ecf5ff}
 #app .hud,#app .day-clock{text-shadow:0 1px 5px #000}
 #app #speed{color:#88ccff}
-#app .touch button{user-select:none;-webkit-touch-callout:none}
 #app:has(.overlay:not(.hidden)) #game:after{display:none}
 #app:fullscreen #full{color:#60bdff}
 @media(max-width:380px){#app .links{gap:9px;font-size:12px}#app .primary,#restart{padding:14px}#app .touch{gap:5px}}
@@ -75,6 +71,49 @@
   .review-data span{margin:0;font-size:12px}
   .review-actions button{padding:8px;font-size:12px}
 }
-#app [data-key=handbrake]{font:700 18px system-ui;color:#ffc191}
 @media(max-width:1000px){#app .key-guide{gap:12px;flex-wrap:wrap}}
-@media(max-width:600px){#app .touch{gap:6px}#app .touch button{width:min(15vw,56px);height:min(15vw,56px)}#telemetry{top:178px;font-size:10px}#app .hud{gap:14px}#beam{display:none}}
+@media(max-width:600px){#app .touch{gap:6px}#telemetry{top:178px;font-size:10px}#app .hud{gap:14px}#beam{display:none}}
+/* The pedal faces are the full touch targets, including their labels. */
+#app .touch{
+  left:var(--left);right:var(--right);bottom:var(--base);
+  align-items:flex-end;gap:var(--gap)
+}
+#app .touch button{
+  --accent:#ebf5ff;
+  --face:#172a3ce8;
+  flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;
+  box-sizing:border-box;width:var(--unit);height:calc(var(--unit)*1.14);
+  border:1px solid #adcbe782;border-radius:18px;padding:0;
+  color:var(--accent);background:linear-gradient(#ffffff12,transparent 55%),var(--face);
+  box-shadow:inset 0 1px #ffffff30,inset 0 -4px #0004,0 3px 8px #0004;
+  font:800 clamp(10px,2.6vw,12px)/1 system-ui;letter-spacing:.055em;text-transform:uppercase;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  touch-action:none;transition:transform 60ms,box-shadow 60ms
+}
+#app .touch button>*{pointer-events:none}
+#app .touch svg{width:53%;fill:none;stroke:currentColor;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+#app .touch [data-key=handbrake]{
+  --accent:#ffcd88;width:calc(var(--unit)*.92);height:var(--unit);gap:3px;
+  border-color:#eeb979b0;border-radius:50%;font-size:clamp(8px,2vw,10px)
+}
+#app .touch [data-key=handbrake] svg{stroke-width:2.5}
+#app .touch [data-key=brake],#app .touch [data-key=gas]{
+  justify-content:space-between;padding:9px 8px 11px;gap:7px;border-radius:14px;
+  color:white;border-color:var(--accent)
+}
+#app .touch [data-key=brake]{
+  --accent:#ff928c;--face:#792f36ed;width:calc(var(--unit)*1.2)
+}
+#app .touch [data-key=gas]{
+  --accent:#72e1ff;--face:#075787f2;height:calc(var(--unit)*1.52)
+}
+#app .touch i{
+  flex:1;width:100%;border-radius:6px;
+  background:repeating-linear-gradient(var(--direction,0deg),#07142299 0 4px,transparent 4px 8px),var(--accent);
+  box-shadow:inset 0 0 0 2px #ffffff30
+}
+#app .touch [data-key=gas] i{--direction:90deg}
+#app .touch button.pressed{
+  transform:translateY(3px) scale(.96);border-color:white;
+  box-shadow:inset 0 0 22px #ffffff50,0 0 14px var(--accent)
+}

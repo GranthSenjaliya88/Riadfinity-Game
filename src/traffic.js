@@ -1,28 +1,35 @@
 import {surface} from './dynamics.js';
-import {footprint} from './footprint.js';
 import {hull} from './collider.js';
 import {loadFleet} from './fleet.js';
-import {model,finishVehicle} from './assets.js';
+import {model} from './assets.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {models,hazards,createRun,fleetTypes,fallbackTypes} from './survival.js';
+import {models,hazards,createRun,fleetTypes} from './survival.js';
 
 const contactPlane=new T.PlaneGeometry().rotateX(-Math.PI/2);
-const fallbackShapes=new Map();
-let shadowMat;
-function contact(w,l){
-  if(!shadowMat){
-    const tile=document.createElement('canvas');tile.width=tile.height=64;
+const shadows=new Map();
+function groundShadow(type,w,l,hubs){
+  if(!shadows.has(type)){
+    const tile=document.createElement('canvas');tile.width=128;tile.height=256;
     const ctx=tile.getContext('2d');
-    const fade=ctx.createRadialGradient(32,32,1,32,32,32);
-    fade.addColorStop(0,'#000e');fade.addColorStop(.62,'#0009');fade.addColorStop(1,'#0000');
-    ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
-    shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(tile),depthWrite:false,transparent:true});
+    function patch(x,z,rx,rz,power){
+      ctx.save();
+      ctx.translate(64+x*128/(w*1.55),128+z*256/(l*1.27));ctx.scale(rx,rz);
+      const fade=ctx.createRadialGradient(0,0,0,0,0,1);
+      fade.addColorStop(0,'rgba(0,0,0,'+power+')');
+      fade.addColorStop(.61,'rgba(0,0,0,'+power*.76+')');fade.addColorStop(1,'#0000');
+      ctx.fillStyle=fade;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    }
+    for(const z of [-.21,0,.21])patch(0,l*z,63,83,.72);
+    for(const {x,z} of hubs)patch(x,z,16,19,.98);
+    shadows.set(type,new T.MeshBasicMaterial({map:new T.CanvasTexture(tile),
+      depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   }
-  const mesh=new T.Mesh(contactPlane,shadowMat);
-  mesh.position.y=.055;mesh.scale.set(w*1.5,1,l*1.32);
+  const mesh=new T.Mesh(contactPlane,shadows.get(type));
+  mesh.position.y=.009;mesh.scale.set(w*1.55,1,l*1.27);
   return mesh;
 }
+
 const solid=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.16});
 function builder(){
   const pieces=[];
@@ -47,19 +54,12 @@ function builder(){
 export function makeTraffic(type,paint){
   const car=new T.Group(),[name,w,l,h]=models[type];
   const lamp={emissiveIntensity:0},tail={emissiveIntensity:.07};
-  const body=new T.Mesh(model('vehicle'+fallbackTypes[type]),finishVehicle(paint,lamp,tail));
-  const [,baseWidth,baseLength,baseHeight]=models[fallbackTypes[type]];
-  body.scale.set(w/baseWidth,h/baseHeight,l/baseLength);
-  if(!fallbackShapes.has(type)){
-    const fit=footprint(type);
-    body.updateMatrix();
-    fit.add(body.geometry,body.matrix);
-    fallbackShapes.set(type,fit.build());
-  }
-  car.userData.collider=fallbackShapes.get(type);
-  body.castShadow=body.receiveShadow=true;
-  car.add(body,contact(w,l));
-  Object.assign(car.userData,{type,name,color:paint,finishes:new Set([body.material]),width:w,length:l,height:h,lightY:[.99,.94,1.17,1.13,.66,1.24,1.115,.795,.65][type],lamp,tail});
+  car.userData.fitShadow=hubs=>{
+    const contact=groundShadow(type,w,l,hubs);
+    car.add(contact);
+    car.userData.shadow=contact;
+  };
+  Object.assign(car.userData,{type,name,color:paint,finishes:new Set(),width:w,length:l,height:h,lamp,tail});
   car.visible=false;
   return car;
 }
@@ -112,12 +112,23 @@ function obstacle(type){
 }
 
 export function createTraffic(scene,world,vehicle,renderer,tier,enabled=true){
-  const palette=[0x204967,0x94452b,0x9dabb8,0xf8b318,0x35544e,0xa91f22,
-    0xd8d9d6,0x676979,0x42718c,0x626a88,0x136066,0xd5d2c8];
+  // A permutation of 100 paint tickets. Separate from all gameplay RNG.
+  function color(i,type){
+    if(type===7)return [0xefad12,0xffc42c,0xf3b323][i%3];
+    const p=(37*i+13)%100;
+    const palette=p<25?[0xe3e3df,0xf1f1e9,0xdadad4]:p<43?[0xadb3b9,0xc4c8ca,0xb6bdbe]:
+      p<61?[0x575d64,0x71767b,0x494e50]:p<78?[0x171b21,0x252627,0x191c21]:
+      p<86?[0x244465,0x234e75,0x1a395e]:p<92?[0x962828,0xb22d31,0x72202b]:
+      [0x29564d,0x937245,0x8f6049];
+    return palette[(i+type)%3];
+  }
   // Relax Mode never spawns traffic. Leave its pool and obstacle geometry unallocated.
   if(!enabled)return {ready:Promise.resolve(),traffic:[],reset(){},draw(){},step(){return null},stats:null};
+  const serials=new Uint8Array(models.length);
   const fleet=[...fleetTypes,...fleetTypes.slice(0,26)].map((type,i)=>{
-    const car=makeTraffic(type,palette[i%palette.length]);
+    const car=makeTraffic(type,color(i,type));
+    car.userData.sport=type===1&&i%20===9;
+    car.userData.style=type*3+7*serials[type]++;
     car.userData.oncoming=i>=fleetTypes.length;
     return car;
   });
@@ -130,17 +141,13 @@ export function createTraffic(scene,world,vehicle,renderer,tier,enabled=true){
   const wreck=obstacles[3].children.find(child=>child.userData.lamp);
   const vehicles=[...fleet,wreck];
   for(const car of vehicles)car.userData.meshTier=tier;
-  const ready=loadFleet(vehicles,renderer,vehicle,tier);
-  let detailed=tier>0;
+  let batches;
+  const ready=loadFleet(vehicles,renderer,vehicle,tier,scene).then(result=>{
+    batches=result;
+    return result;
+  });
   function setTier(next){
-    for(const car of vehicles){
-      car.userData.meshTier=next;
-      car.userData.updateModel?.(car.userData.ahead??0,0);
-    }
-    if(next&&!detailed){
-      detailed=true;
-      return loadFleet(vehicles,renderer,vehicle,next).catch(error=>console.warn('Traffic detail unavailable',error));
-    }
+    for(const car of vehicles)car.userData.meshTier=next;
   }
   scene.add(...fleet,...obstacles);
   let run,oldLane=0;
@@ -148,6 +155,7 @@ export function createTraffic(scene,world,vehicle,renderer,tier,enabled=true){
     oldLane=0;
     traffic.length=0;
     for(const obj of [...fleet,...obstacles])obj.visible=false;
+    for(const {mesh} of batches?.meshes??[])mesh.visible=false;
     if(!relaxed)traffic.push(...fleet);
     run=relaxed?null:createRun(seed,traffic.map(c=>c.userData),world.route,
       obstacles.map((o,i)=>i===3?wreck.userData:o.userData));
@@ -171,7 +179,7 @@ export function createTraffic(scene,world,vehicle,renderer,tier,enabled=true){
         world.place(car,ahead,x);
         car.rotation.y+=T.MathUtils.lerp(d.prevYaw,d.yaw,alpha);
         car.position.y+=.04+surface(s+ahead,x);
-        d.updateModel?.(ahead,alpha,s+ahead);
+        d.renderAhead=ahead;
       }
     }
     const e=run.event;
@@ -180,5 +188,21 @@ export function createTraffic(scene,world,vehicle,renderer,tier,enabled=true){
       if(o.visible)world.place(o,e.at-s,e.lane);
     });
   }
-  return {ready,traffic,step,draw,reset,setTier,get stats(){return run?.stats},get event(){return run?.event}};
+  // Pose placement precedes camera collision checks. Choose detail once
+  // the current camera (including F3 overhead) has its final projection.
+  function detail(camera,s,alpha,dt){
+    if(!batches)return;
+    batches.begin(camera,renderer.domElement.height);
+    for(const car of traffic)if(car.visible){
+      const d=car.userData;
+      d.updateModel(d.renderAhead,alpha,s+d.renderAhead,dt);
+    }
+    if(obstacles[3].visible){
+      const d=wreck.userData;
+      d.lampState.set(.1,.3,0,0);
+      d.updateModel(run.event.at-s,alpha,run.event.at,dt);
+    }
+    batches.end();
+  }
+  return {ready,traffic,step,draw,reset,setTier,detail,get stats(){return run?.stats},get event(){return run?.event}};
 }

@@ -45,6 +45,7 @@ function render(f,player,traffic,title){
   world.update(r.s,10,r.yaw);world.place(player.root,0,r.lane,r);
   traffic.draw(r.s,alpha);
   const top=draw(m,r,alpha,camera);
+  traffic.detail?.(top??camera,r.s,alpha,1/60);
   renderer.render(scene,top??camera);
   label.textContent=title+'   ·   '+m.speed.toFixed(1)+' km/h   ·   '+(f.result?.count??0)+' active';
 }
@@ -182,26 +183,22 @@ async function roads(kind){
 async function gallery(){
   world.reset(101);run.reset(101,false);
   const groups=Array.from({length:9},(_,type)=>run.traffic.find(o=>o.userData.type===type));
-  const low=groups.map(g=>g.userData.lowVariants);
+  groups.push(run.traffic.find(o=>o.userData.sport));
+  const shapes=groups.map(g=>g.userData.collider);
   const bus=groups[5].userData;
   const parkedWidth=bus.collider.maxX;
   const rows=[];
   for(const tier of [0,2,0]){
     options.tier=tier;
-    if(tier===2){
-      // Hold a close bus across the asynchronous upgrade, then move the
-      // view beyond the near range to check the deferred handover.
-      Object.assign(bus,{ahead:0,active:true});
-    }
+    // All tiers now share the five levels. Hold the bus alongside while
+    // changing resolution and assert that no structural fit was replaced.
+    if(tier===2)Object.assign(bus,{ahead:0,active:true});
     world.setTier(tier);await run.setTier(tier);
     performanceBudget(renderer,world,options);
     if(tier===2){
-      for(let wait=0;wait<1600&&groups.some((g,i)=>g.userData.lowVariants===low[i]&&!g.userData.pendingDetail);wait++)await frame();
-      bus.updateModel(0);
       stats.busShift=bus.collider.maxX-parkedWidth;
       console.log('RESULT bus change while alongside (mm) '+1000*stats.busShift);
-      for(const g of groups)g.userData.updateModel(40);
-      if(groups.some((g,i)=>g.userData.lowVariants===low[i]))throw Error('High meshes missing');
+      if(groups.some(g=>g.userData.lodTriangles.length!==5))throw Error('Missing detail levels');
     }
     world.update(6955,10);
     for(const obj of run.traffic)obj.visible=false;
@@ -211,10 +208,19 @@ async function gallery(){
       const d=g.userData;
       g.visible=true;
       world.place(g,0,0);
-      g.position.set(3.65*(i%3-1),.05,3+9*(Math.floor(i/3)-1));
-      d.updateModel(0);
-      const visible=d.lowVariants.filter(o=>o.visible);
-      if(visible.length!==1||visible[0]!==d.lowVariants[0])throw Error('Wrong detail '+d.name);
+      g.position.set(4.2*(i%4-1.5),.05,3+10*(Math.floor(i/4)-1));
+    }
+    const top=new T.OrthographicCamera(-30,30,17,-17,.1,90);
+    top.position.set(0,32,5);top.rotation.x=-Math.PI/2;
+    // Use a closer projection to select the highest level for measurement.
+    const inspection=new T.OrthographicCamera(-20,20,11,-11,.1,90);
+    inspection.position.set(0,32,3);inspection.rotation.copy(top.rotation);
+    run.detail(inspection,6955,1,1);
+    for(const [i,g] of groups.entries()){
+      const d=g.userData;
+      if(d.collider!==shapes[i])throw Error('Replaced footprint '+d.name);
+      const visible=g.children.filter(o=>o.isGroup&&o.visible);
+      if(visible.length!==1||d.lod!==0)throw Error('Wrong detail '+d.name);
       const group=visible[0];
       group.updateWorldMatrix(true,true);
       const fit=footprint(d.type);
@@ -231,12 +237,10 @@ async function gallery(){
       v.reset();scene.add(v.root);v.root.rotation.set(0,0,0);
       v.root.position.set(i?2:-2,.05,18);
     }
-    const top=new T.OrthographicCamera(-30,30,17,-17,.1,90);
-    top.position.set(0,32,5);top.rotation.x=-Math.PI/2;
-    label.textContent=(tier?'High':'Low')+'  ·  9 traffic vehicles + 2 player models';
+    label.textContent=(tier?'High':'Low')+'  ·  10 traffic vehicles + 2 player models';
     renderer.render(scene,top);
     for(const v of vehicles)rows.push({tier,type:v.root.userData.car,player:true,offsetMM:visualBounds(v)});
-    await window.capture('detail-'+(tier?'high':rows.length===11?'low':'low-again'));
+    await window.capture('detail-'+(tier?'high':rows.length===12?'low':'low-again'));
   }
   console.log('RESULT max traffic dimension error (mm) '+1000*Math.max(...rows.filter(r=>!r.player).map(r=>r.delta)));
   return {models:rows,...stats};

@@ -14,7 +14,12 @@ export function createOptics(renderer,scene,camera,world,options){
   const advanced=['High','Ultra'].includes(options.graphics);
   const direct=()=>renderer.render(scene,camera);
   if(options.graphics==='Low'||!renderer.extensions.has('EXT_color_buffer_float'))return direct;
-  const target=new T.WebGLRenderTarget(1,1,{samples:Math.min(options.tier===3?4:2,renderer.capabilities.maxSamples),type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)});
+  // All tiers depth-test the scene. Only atmospheric passes sample resolved depth.
+  const target=new T.WebGLRenderTarget(1,1,{
+    samples:Math.min(options.tier===3?4:2,renderer.capabilities.maxSamples),
+    type:T.HalfFloatType,resolveDepthBuffer:advanced,
+    depthTexture:advanced?new T.DepthTexture(1,1):null
+  });
   const glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
   const size=new T.Vector2(),sun=new T.Vector3();
   const u={
@@ -59,8 +64,8 @@ export function createOptics(renderer,scene,camera,world,options){
       }
       void main(){
         vec3 col=texture2D(picture,st).rgb;
-        float depth=distanceAt(st);
         #if ATMOSPHERE
+          float depth=distanceAt(st);
           // Conservative lateral tracking blur, protect the lane corridor and nearby car.
           float edge=smoothstep(.19,.45,abs(st.x-.5));
           if(edge*shutter>.001 && depth>3.){

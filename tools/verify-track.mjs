@@ -40,7 +40,10 @@ try{
       assert.ok(runs[3].peak>7&&runs[4].peak===0);
     }
     assert.deepEqual(errors,[]);
-  }else{
+  }else await collisionChecks(page,errors);
+}finally{await browser.close()}
+
+async function collisionChecks(page,errors){
   const runs=await page.evaluate(async stage=>{
     const rows=[await track.drive('impact',150)];
     if(stage!=='before'){
@@ -69,5 +72,4 @@ try{
     assert.equal(gallery.busShift,0);
   }
   assert.deepEqual(errors,[]);
-  }
-}finally{await browser.close()}
+}

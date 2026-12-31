@@ -1,0 +1,133 @@
+/* Screen edges and thumb reach are shared by the HUD and driving controls. */
+#app{
+  height:100dvh;
+  --top:env(safe-area-inset-top,0px);
+  --side:clamp(10px,3vw,44px);
+  --left:max(var(--side),env(safe-area-inset-left,0px));
+  --right:max(var(--side),env(safe-area-inset-right,0px));
+  --base:max(clamp(14px,3.2dvh,36px),env(safe-area-inset-bottom,0px));
+  --gap:clamp(5px,1.5vw,14px);
+  --unit:clamp(46px,min(14.5vw,18dvh),84px);
+}
+#app #overlay{
+  padding-top:var(--top);
+  padding-left:max(var(--edge),var(--left));
+  padding-right:max(var(--edge),var(--right));
+  overscroll-behavior:contain
+}
+#overlay .drive-bottom{padding-bottom:max(clamp(10px,2.8dvh,36px),env(safe-area-inset-bottom))}
+#overlay .drive-dock>*{min-width:0}
+#overlay .mix-panel{max-height:60dvh;max-width:100%;overscroll-behavior:contain}
+#overlay .mixer .mix-panel{max-width:calc(100vw - var(--left) - var(--right) - 6vw)}
+#overlay .mix-panel label{grid-template-columns:minmax(80px,1fr) minmax(0,1.2fr) 3em}
+#overlay .mix-panel select{min-width:0}
+@media(any-pointer:coarse),(max-width:750px){
+  #game{touch-action:none}
+  #app .touch{display:flex;touch-action:none}
+  #app .hint,#app .key-guide,#app #view kbd{display:none}
+  #app header{padding:calc(var(--top) + 12px) var(--right) 0 var(--left)}
+  #app header button{min-width:44px;min-height:44px;touch-action:manipulation}
+  #app #view{margin-inline:8px}
+  #app .hud{top:calc(var(--top) + 66px);left:var(--left);gap:clamp(10px,4vw,36px);white-space:nowrap}
+  #app .day-clock{left:var(--left);top:calc(var(--top) + 122px)}
+  #app #conditions{top:calc(var(--top) + 68px);bottom:auto;right:var(--right);max-width:38vw;text-align:center}
+  #app #flyover{top:calc(var(--top) + 18px);font-size:12px}
+  #app #survival:not([hidden]),#app #reward,#app #hazard{
+    right:auto;left:50%;transform:translateX(-50%);max-width:calc(100% - var(--left) - var(--right));
+    font-size:clamp(11px,1.45vw,14px);padding:7px 11px;white-space:nowrap;text-align:center
+  }
+  #app #survival:not([hidden]){gap:9px;bottom:var(--status)}
+  #app #hazard{bottom:calc(var(--status) + 40px);width:max-content;white-space:normal}
+  #app #reward{bottom:calc(var(--status) + 82px)}
+  #app{--status:var(--base)}
+  #overlay .drive-links a{min-width:44px}
+  #app #overlay .drive-actions button{min-height:46px}
+  #overlay .drive-dock summary,#overlay .drive-dock>label{min-height:48px}
+  #overlay #height{height:24px}
+}
+@media(any-pointer:coarse) and (min-width:751px){
+  #app .touch [data-key=handbrake]{font-size:11px}
+  #app .touch button{font-size:13px}
+  #app .touch [data-key=gas]{height:calc(1.46 * var(--unit))}
+}
+@media(max-width:750px){
+  #app #flyover{left:auto;right:var(--right);transform:none;top:calc(var(--top) + 119px);font-size:10px}
+  #app #conditions{top:calc(var(--top) + 154px);font-size:10px}
+  #app #view span{display:none}
+  #app .hud strong{font-size:clamp(18px,5vw,24px)}
+  #app #speed{font-size:clamp(22px,6vw,28px)}
+  #app .hud small{letter-spacing:.12em}
+  #app #beam{display:none}
+  #app .day-clock{font-size:11px}
+}
+@media(max-width:750px) and (min-height:511px),(any-pointer:coarse) and (max-width:960px) and (min-height:511px){
+  #app{--status:calc(var(--base) + var(--unit)*1.52 + 9px)}
+  #app #hazard{bottom:calc(var(--status) + 37px)}
+  #app #reward{bottom:calc(var(--status) + 76px)}
+}
+@media(max-width:750px) and (max-height:740px) and (orientation:portrait){
+  #app #reward{bottom:auto;top:calc(var(--top) + 155px);left:var(--left);transform:none;font-size:10px;padding:5px 8px}
+  #app #hazard{padding:5px 8px;font-size:10px;bottom:calc(var(--status) + 32px)}
+  #app #survival:not([hidden]){padding:6px 9px}
+}
+@media(max-width:380px){
+  #app{--side:7px;--gap:4px}
+  #app #overlay #start{min-width:0;padding-inline:11px}
+  #overlay .drive-actions #start .right{display:none}
+  #overlay #start b{font-size:17px}
+  #overlay .drive-links{gap:0}
+  #overlay .drive-links a:first-child{display:none}
+  #app .day-clock{max-width:38vw}
+  #app #flyover{padding-right:6px}
+  #app .hud{gap:10px}
+  #app #survival .condition{width:48px}
+}
+@media(max-width:349px){
+  #app .hud>div:last-child{display:none}
+  #app .brand{font-size:16px}
+  #app #overlay h1{font-size:13.2vw}
+  #overlay .drive-dock>label,#overlay .drive-dock summary{padding:7px;gap:4px;font-size:12px}
+}
+@media(max-height:510px) and (orientation:landscape){
+  #app{--unit:clamp(45px,min(8vw,17dvh),70px);--gap:clamp(5px,1vw,10px);--base:max(9px,env(safe-area-inset-bottom))}
+  #app header{padding-top:calc(var(--top) + 6px)}
+  #app .brand{display:none}
+  #app .hud{top:calc(var(--top) + 9px);gap:14px;pointer-events:none}
+  #app .hud strong{font-size:19px}
+  #app #speed{font-size:23px}
+  #app .hud small{margin-bottom:1px;font-size:8px}
+  #app .day-clock{top:calc(var(--top) + 53px);font-size:10px}
+  #app #conditions{top:calc(var(--top) + 56px);bottom:auto;font-size:10px;padding:4px 9px}
+  #app #flyover{top:calc(var(--top) + 84px);right:var(--right);left:auto;transform:none;font-size:10px}
+  #app #survival:not([hidden]),#app #reward,#app #hazard{
+    left:calc(50% + (var(--left) - var(--right) - var(--unit))*.5);
+    font-size:10px;line-height:1.2;padding:6px 9px
+  }
+  #app #survival:not([hidden]){max-width:none;gap:6px}
+  #app #survival .condition{display:none}
+  #app #hazard{bottom:calc(var(--base) + 30px)}
+  #app #reward{bottom:auto;top:calc(var(--top) + 76px);left:var(--left);transform:none}
+  #app #overlay[data-screen=ready] .card{padding-block:8px}
+  #app #overlay #message{font-size:13px;margin-top:6px;max-width:48vw}
+  #app #overlay .drive-actions{margin-top:9px}
+  #app #overlay #start{flex:none;width:auto;min-width:176px}
+  #overlay .drive-dock{padding-block:2px}
+}
+@media(max-height:510px) and (max-width:650px) and (orientation:landscape){
+  #app .hud>div:last-child{display:none}
+  #app #hazard{padding:4px 7px;bottom:calc(var(--base) + 28px)}
+  #app #overlay .card{max-width:100%}
+  #overlay .drive-dock>label,#overlay .drive-dock summary{padding-inline:6px;font-size:11px;gap:4px}
+}
+@media(max-width:520px) and (max-height:510px) and (orientation:landscape){
+  #app{--unit:clamp(44px,10vw,49px);--gap:4px;--side:6px}
+  #app #hazard{top:calc(var(--top) + 75px);bottom:auto;left:var(--left);transform:none;max-width:48vw}
+  #app #reward{top:auto;bottom:calc(var(--base) + 31px);left:calc(50% - 26px);transform:translateX(-50%)}
+  #app #overlay .drive-dock{grid-template-columns:1fr 1fr}
+}
+@media(max-width:425px) and (max-height:510px){
+  #app{--unit:44px;--gap:4px;--side:6px}
+  #app #survival:not([hidden]){bottom:calc(var(--base) + var(--unit)*1.52 + 4px);left:50%;padding:4px 8px}
+  #app #hazard{top:auto;bottom:calc(var(--base) + var(--unit)*1.52 + 31px);left:50%;transform:translateX(-50%);max-width:90vw}
+  #app #reward{top:calc(var(--top) + 157px);bottom:auto;left:var(--left);transform:none}
+}

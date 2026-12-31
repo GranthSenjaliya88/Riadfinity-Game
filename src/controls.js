@@ -4,9 +4,12 @@ const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',
   ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'handbrake',KeyH:'horn'};
 
 export function installControls(playing,pause,camera,lights){
-  const held=new Set(),touch=new Set();
+  const held=new Set(),touch=new Set(),pointers=new Map();
   let padView=false,padLights=false;
-  const clear=()=>{held.clear();touch.clear();};
+  const clear=()=>{
+    for(const button of pointers.values())button.classList.remove('pressed');
+    pointers.clear();held.clear();touch.clear();
+  };
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.code==='Escape'&&!e.repeat){pause();return;}
@@ -17,14 +20,25 @@ export function installControls(playing,pause,camera,lights){
   });
   window.addEventListener('keyup',e=>held.delete(e.code));
   window.addEventListener('blur',()=>{clear();if(playing())pause();});
+  window.screen?.orientation?.addEventListener('change',clear);
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing())pause();});
   for(const button of document.querySelectorAll('[data-key]')){
     const key=button.dataset.key;
     button.addEventListener('pointerdown',e=>{
-      e.preventDefault();button.setPointerCapture(e.pointerId);touch.add(key);
+      if(!playing())return;
+      e.preventDefault();
+      button.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId,button);
+      touch.add(key);
+      button.classList.add('pressed');
     });
-    for(const name of ['pointerup','pointercancel','lostpointercapture'])
-      button.addEventListener(name,()=>touch.delete(key));
+    function release(e){
+      if(!pointers.delete(e.pointerId))return;
+      for(const other of pointers.values())if(other===button)return;
+      touch.delete(key);
+      button.classList.remove('pressed');
+    }
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,release);
   }
   const pressed=key=>{
     for(const code of held)if(bindings[code]===key)return 1;

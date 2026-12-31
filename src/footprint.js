@@ -36,7 +36,8 @@ export function footprint(type){
     if(decoration.test(name))return;
     const {position,finish}=geometry.attributes;
     for(let i=0;i<position.count;i++){
-      if(finish?.getZ(i)>0)continue;
+      const code=finish?.getZ(i);
+      if(code>0&&code!==5&&code!==6)continue;
       v.fromBufferAttribute(position,i);
       if(matrix)v.applyMatrix4(matrix);
       if(offset)v.add(offset);
@@ -61,6 +62,6 @@ export function playerCollider(model,id){
 }
 export function fleetCollider(parts,type){
   const fit=footprint(type);
-  for(const {geometry,pivot,role} of parts)if(role!=='glass')fit.add(geometry,null,pivot);
+  for(const {geometry,pivot,role} of parts)fit.add(geometry,null,pivot,role);
   return fit.build();
 }

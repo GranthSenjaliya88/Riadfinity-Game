@@ -3,6 +3,7 @@ import {createSimulation} from './simulation.js';
 import {selectedPhysics} from './vehicle-profiles.js';
 import {installControls} from './controls.js';
 import {telemetry} from './telemetry.js';
+import {trafficInspection} from './traffic-inspection.js';
 import {collisionDebug} from './collision-debug.js';
 import {impactReview} from './impact-review.js';
 import {loadScenery} from './assets.js';
@@ -61,6 +62,7 @@ graphics.onchange=()=>{
     }
   }
   budget=performanceBudget(renderer,world,options);
+  if(previous!==options.tier)prepareTraffic();
   idleDirty=true;
   const profile=read();
   profile.settings.graphics=graphics.value;
@@ -99,7 +101,7 @@ scene.fog = new THREE.Fog(0x9cc5c1, 115, 451);
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 680);
 let renderer;
 try{
-  renderer=new THREE.WebGLRenderer({antialias:false});
+  renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 }catch(error){
   load.textContent='WebGL 2 is unavailable. Enable hardware acceleration or try another browser.';
   throw error;
@@ -133,6 +135,10 @@ start.disabled = true;
 world.place(player,0,0);
 const survival=createTraffic(scene,world,vehicle,renderer,options.tier,mode!=='relax');
 const {traffic}=survival;
+// Opt-in, read-only sampling for browser tests without GPU timer queries.
+if(params.has('frameStats'))renderer.domElement.activeTraffic=()=>
+  traffic.reduce((n,car)=>n+Number(!!car.userData.active),0);
+const graphicsPanel=trafficInspection(renderer,traffic,params.has('trafficStats'));
 const review=impactReview({
   armed:params.has('replay'),
   available:()=>state==='playing'||state==='over'||state==='paused',
@@ -147,22 +153,40 @@ const shakeInput=document.querySelector('#shake');
 const settings={height:0,shake:false,reducedMotion:options.reducedMotion};
 const weather=createWeather({scene,camera,renderer,world,player,traffic,vehicle,options,storm:mode==='storm'});
 let present=createOptics(renderer,scene,camera,world,options);
-// Compile the near and far vehicle materials with gameplay lighting before
-// the first overtake. Three traverses hidden detail levels during compile.
-Promise.all([vehicle.ready,survival.ready]).then(async()=>{
+// Prepare the traffic programs with the active render target, lights and
+// probe hooks. Changing presets can invalidate all three while paused.
+let trafficPreview;
+async function prepareTraffic(){
+  if(!trafficPreview)return;
+  try{
+    if(present.prepare)await present.prepare(trafficPreview);
+    else await renderer.compileAsync(trafficPreview,camera,scene);
+  }catch(error){console.warn('Deferred traffic shader compilation',error)}
+}
+Promise.all([vehicle.ready,survival.ready]).then(async([,batches])=>{
   if(mode!=='relax'){
     const fleet=new THREE.Group();
-    const seen=new Set();
+    const seen=new Set(),textures=new Set(),submitted=new Set();
+    if(batches?.meshes.length){
+      const {mesh}=batches.meshes[0];
+      fleet.add(new THREE.InstancedMesh(mesh.geometry,mesh.material,1));
+    }
     for(const car of traffic)car.traverse(obj=>{
       if(!obj.isMesh||seen.has(obj.material))return;
       seen.add(obj.material);
+      for(const tex of Object.values(obj.material)){
+        if(tex?.isTexture&&!tex.isRenderTargetTexture&&tex.image)textures.add(tex);
+      }
+      // Repeated pool entries share geometry and shader variants.
+      if(submitted.has(obj.geometry))return;
+      submitted.add(obj.geometry);
       const mesh=new THREE.Mesh(obj.geometry,obj.material);
       mesh.receiveShadow=obj.receiveShadow;
       fleet.add(mesh);
     });
-    try{
-      await present.prepare?.(fleet);
-    }catch(error){console.warn('Deferred traffic shader compilation',error);}
+    trafficPreview=fleet;
+    for(const tex of textures)renderer.initTexture(tex);
+    await prepareTraffic();
   }
   if(!vehicle.root.userData.loaded){
     load.textContent='Vehicle unavailable. Reload to retry.';
@@ -200,6 +224,9 @@ window.addEventListener('pagehide',event=>{
   checkpoint();
   if(event.persisted)return;
   retired=true;
+  gameSize.disconnect();
+  window.removeEventListener('resize',resizeDrive);
+  graphicsPanel.dispose();
   weather.dispose();
   present.dispose?.();
   disposeScene(scene);
@@ -251,7 +278,19 @@ function togglePause(){if(state==='playing'){
   renderer.domElement.style.opacity=1;
   title.innerHTML='Take a<br><i>breather.</i>';message.textContent='Your journey is paused.';overlay.dataset.screen='paused';actionText.textContent='RESUME DRIVING';overlay.classList.remove('hidden');overlay.scrollTop=0;pauseButton.textContent='▶';}else if(state==='paused'){last=performance.now();audio.play();state='playing';overlay.classList.add('hidden');pauseButton.textContent='Ⅱ';}}
 start.addEventListener('click',()=>state==='paused'?togglePause():reset()); pauseButton.addEventListener('click',togglePause);
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();budget.resize();idleDirty=true;});
+function resizeDrive(){
+  const {clientWidth:w,clientHeight:h}=container;
+  if(!w||!h)return;
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  budget.resize();
+  idleDirty=true;
+}
+window.addEventListener('resize',resizeDrive);
+// Browser chrome, split view and fullscreen can change the game surface
+// independently of orientation or the layout viewport.
+const gameSize=new ResizeObserver(resizeDrive);
+gameSize.observe(container);
 setBest(); let last=performance.now();
 function frame(now){
   if(retired)return;
@@ -262,7 +301,9 @@ function frame(now){
     requestAnimationFrame(frame);
     return;
   }
-  if(state==='playing'){
+  const driving=state==='playing';
+  if(driving){
+    graphicsPanel.begin();
     budget.sample(seconds);
     const keys=controls.read(),begin=performance.now();
     const frameData=simulation.advance(dt,keys);
@@ -287,8 +328,9 @@ function frame(now){
       }
       const cover=views.update(dt,pace,render.steer,false,Math.max(result?.impact??0,motion.wall*6),render.body.heave,render);
       renderer.domElement.style.opacity=state==='playing'?1-cover:1;
-      weather.draw(render.s,pace,dt);
       inspectionCamera=colliderView(motion,render,alpha,camera);
+      survival.detail?.(inspectionCamera??camera,render.s,alpha,dt);
+      weather.draw(render.s,pace,dt);
       const label=viewButton.querySelector('span');
       if(label.textContent!==views.name)label.textContent=views.name;
       const km=distance.toFixed(2)+' ',kmh=Math.round(pace)+' ';
@@ -305,6 +347,7 @@ function frame(now){
     idleDirty=true;
   }
   else if(idleDirty&&!document.hidden){renderer.render(scene,camera);idleDirty=false;}
+  if(driving)graphicsPanel.end(seconds);
   review.update(0);
   requestAnimationFrame(frame);
 }
